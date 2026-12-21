@@ -38,3 +38,30 @@ test("validate a local time, keep a draft on Back and cancel a pending message a
   await open();
   await expect(pending).toContainText("Pending · 0");
 });
+
+test("a double activation while offline creates only one pending draft", async ({
+  page,
+}) => {
+  page.setDefaultTimeout(10000);
+  await page.goto("/");
+  const menu = page.getByRole("button", { name: "Menu" });
+  await menu.tap();
+  await page.getByRole("switch", { name: "Simulate offline" }).tap();
+  await page.getByRole("button", { name: /Scheduled messages/ }).tap();
+  await expect(page.getByText(/wait until you reconnect/)).toBeVisible();
+  await page.getByLabel("Message to schedule").fill("One reminder");
+  await page
+    .getByRole("button", { name: "Schedule message", exact: true })
+    .dblclick();
+  await expect(
+    page.getByRole("button", { name: /Tap to reconnect/ }),
+  ).toBeVisible();
+  await menu.tap();
+  await page.getByRole("button", { name: /Scheduled messages/ }).tap();
+  await expect(
+    page
+      .getByRole("region", { name: "Pending messages" })
+      .getByText("One reminder"),
+  ).toHaveCount(1);
+  await expect(page.getByText("Pending · 1")).toBeVisible();
+});

@@ -108,6 +108,7 @@
   }
 }
 .settings-list [role="switch"]:active:not(:disabled) {
+  filter: none;
   transform: none;
 }
 .wall-option {

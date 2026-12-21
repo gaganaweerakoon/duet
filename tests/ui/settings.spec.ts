@@ -73,7 +73,11 @@ test("pairing and app lock stay simulated, reset defaults to cancel and clears s
   await expect(page.getByText(/8124/)).toBeVisible();
   await tap(page, "The codes match");
   const toggle = page.getByRole("switch", { name: "App lock" });
-  await toggle.tap();
+  // Press the label area, away from the thumb. Feedback must not move its hit box.
+  await page
+    .locator(".row")
+    .filter({ has: toggle })
+    .tap({ position: { x: 58, y: 24 } });
   await tap(page, "Cancel");
   await expect(toggle).not.toBeChecked();
   await toggle.tap();
@@ -96,4 +100,45 @@ test("pairing and app lock stay simulated, reset defaults to cancel and clears s
   await tap(page, "Menu");
   await tap(page, "Settings");
   await expect(toggle).not.toBeChecked();
+});
+
+test("profile reflects new shared photos and excludes view-once media", async ({
+  page,
+}) => {
+  const title = "Latest beach buddy";
+  await tap(page, "Attach");
+  await tap(page, "Gallery");
+  await tap(page, "dog");
+  await page.getByPlaceholder("Add a caption").fill(title);
+  await tap(page, "Send attachment");
+  await tap(page, "Camera");
+  await tap(page, "Use sample photo");
+  await tap(page, "View once");
+  await tap(page, "Send attachment");
+  await tap(page, "Open profile and shared media");
+  const tiles = page.locator(".page button[aria-label^='View ']");
+  await expect(tiles).toHaveCount(4);
+  await expect(tiles.first()).toHaveAccessibleName("View " + title);
+  await tap(page, "View " + title);
+  await expect(page.locator(".media-page > div > img")).toHaveAttribute(
+    "alt",
+    title,
+  );
+  await page.goBack();
+  await expect(button(page, "View " + title)).toBeFocused();
+});
+
+test("the fallback initial tracks a changed nickname when the photo is missing", async ({
+  page,
+}) => {
+  await page.route("**/images/face3.jpg", (route) => route.abort());
+  await page.reload();
+  const avatar = page.locator('.chatbar [data-slot="avatar-fallback"]');
+  await expect(avatar).toHaveText("M");
+  await tap(page, "Open profile and shared media");
+  await page.getByLabel("Nickname").fill("Ari");
+  await tap(page, "Save");
+  await page.goBack();
+  await expect(avatar).toHaveText("A");
+  await expect(page.locator(".chatbar")).toContainText("Ari");
 });
