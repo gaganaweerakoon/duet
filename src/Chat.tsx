@@ -325,6 +325,7 @@ export function Chat({ mini }: { mini: boolean }) {
     selectEdit,
     view,
     typing,
+    recording,
   } = useDuet();
   const area = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
@@ -422,7 +423,14 @@ export function Chat({ mini }: { mini: boolean }) {
               className="text-primary text-[13px] font-medium block"
               aria-live="polite"
             >
-              {db.offline ? "Offline" : typing ? "Typing…" : "Online"}
+              {db.offline
+                ? "Offline"
+                : recording
+                  ? "Recording…"
+                  : typing
+                    ? "Typing…"
+                    : "Online"}{" "}
+              · Demo
             </span>
           </span>
         </button>
