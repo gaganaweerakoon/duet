@@ -211,10 +211,7 @@ export function Call({ onMini }: { onMini: (v: boolean) => void }) {
     const text =
       started.current !== null
         ? kind + " call · " + clock(elapsed())
-        : (info.incoming ? "Declined" : "Canceled") +
-          " " +
-          kind.toLowerCase() +
-          " call";
+        : kind + " call · " + (info.incoming ? "Declined" : "Canceled");
     send({ type: "call", text, own: !info.incoming, duration: elapsed() });
   }
   function end() {

@@ -151,3 +151,35 @@ for (const video of [false, true]) {
     },
   );
 }
+
+test("camera denial allows circular sample review without losing the reply or asking again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByText("Remember this beach?", { exact: true }).tap();
+  await tap(page, "Reply");
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      document.body.dataset.requests = String(
+        Number(document.body.dataset.requests ?? 0) + 1,
+      );
+      throw new DOMException("Denied", "NotAllowedError");
+    };
+  });
+  await mic(page);
+  await tap(page, "Circular video");
+  await expect(page.locator("body")).not.toHaveAttribute("data-requests");
+  await tap(page, "Start recording");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await tap(page, "Try sample");
+  const review = page.getByLabel("Review video");
+  await review.evaluate((v: HTMLVideoElement) => v.play());
+  await expect
+    .poll(() => review.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0);
+  await tap(page, "Send sample video");
+  await expect(page.locator(".message").last().locator(".quote")).toContainText(
+    "Remember this beach?",
+  );
+  await expect(page.locator("body")).toHaveAttribute("data-requests", "1");
+});

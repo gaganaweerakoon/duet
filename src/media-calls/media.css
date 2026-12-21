@@ -67,3 +67,9 @@
   min-height: 48px;
   font-size: 14px;
 }
+.mc-record canvas:not([hidden]) + progress {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}

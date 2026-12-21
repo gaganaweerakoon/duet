@@ -176,3 +176,44 @@ test("compact gallery supports thumbnail navigation, swipe, zoom and jump", asyn
   await tap(page, "Go to message");
   await expect(button(page, "Open Last summer")).toBeInViewport();
 });
+
+test("preview URLs are revoked on cancellation and storage failures can be retried", async ({
+  page,
+}) => {
+  await tap(page, "Attach");
+  await tap(page, "Gallery");
+  await picker(page, "Choose from device", "public/images/dog.jpg");
+  const url = await page.getByAltText("Preview").getAttribute("src");
+  expect(url).toMatch(/^blob:/);
+  await tap(page, "Cancel");
+  await expect(page.getByRole("dialog", { name: "Gallery" })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (src) =>
+          fetch(src!).then(
+            () => true,
+            () => false,
+          ),
+        url,
+      ),
+    )
+    .toBe(false);
+  await picker(page, "Choose from device", "public/images/dog.jpg");
+  await page.getByLabel("Caption").fill("Retry");
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (value instanceof Blob) {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException("Full", "QuotaExceededError");
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await tap(page, "Send attachment");
+  await expect(page.getByRole("alert")).toContainText("storage");
+  await expect(page.getByLabel("Caption")).toHaveValue("Retry");
+  await tap(page, "Send attachment");
+  await expect(button(page, "Open Retry")).toHaveCount(1);
+});

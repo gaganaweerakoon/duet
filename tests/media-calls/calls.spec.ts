@@ -67,7 +67,7 @@ test("decline and answer an incoming call, Escape closes only settings and Back 
   await tap(page, "Try an incoming video call");
   await tap(page, "Decline");
   await expect(
-    page.locator(".message").filter({ hasText: "Declined video call" }),
+    page.locator(".message").filter({ hasText: "Video call · Declined" }),
   ).toHaveCount(1);
   await tap(page, "Menu");
   await tap(page, "Calls");

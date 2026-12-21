@@ -1,3 +1,4 @@
+import { Level } from "./Level";
 import { useReturnToChat } from "./navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -31,7 +32,7 @@ function release(stream: MediaStream | null) {
 export function Record() {
   const home = useReturnToChat();
   const { view, send, back, reply, selectReply } = useDuet();
-  const round = !!view.value;
+  const [round, setRound] = useState(!!view.value);
   const [stage, change] = useState<Stage>("idle");
   const [problem, warn] = useState("");
   const [seconds, tick] = useState(0);
@@ -245,6 +246,26 @@ export function Record() {
         )}
         {stage === "idle" ? (
           <>
+            <div
+              className="flex gap-1 bg-muted rounded-full w-full"
+              role="group"
+              aria-label="Message format"
+            >
+              {["Voice", "Circular video"].map((label, i) => (
+                <button
+                  key={label}
+                  className="grow text-sm rounded-full font-medium min-h-12 aria-pressed:bg-outgoing aria-pressed:text-primary"
+                  disabled={saving}
+                  aria-pressed={round === (i === 1)}
+                  onClick={() => {
+                    warn("");
+                    setRound(i === 1);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <p className="text-center text-sm text-muted-foreground px-2">
               Record up to one minute on this device. Only use test content.
             </p>
@@ -291,11 +312,10 @@ export function Record() {
             <div className="flex w-full gap-2 items-center">
               <div className="flex flex-1 min-w-0 items-center rounded-full bg-muted gap-1 px-1 py-1">
                 <IconButton icon={Trash2} label="Discard" onClick={discard} />
-                <progress
-                  className="w-full min-w-0 h-2 accent-primary"
-                  max={60}
-                  value={seconds}
-                  aria-label="Seconds recorded"
+                <Level
+                  stream={stream.current}
+                  paused={paused}
+                  seconds={seconds}
                 />
                 <time className="text-sm tabular-nums px-1">
                   {clock(seconds)}
