@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, type ReactNode } from "react";
-import { useDuet, moods, saveBlob, clock, picture, type Stroke } from "./model";
+import { useDuet, moods, clock, picture } from "./model";
 import { Page, IconButton, Drawer, Face } from "./common";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -13,8 +13,6 @@ import {
   Mail,
   Headphones,
   Check,
-  Trash2,
-  Undo2,
   ListChecks,
   Send,
   Play,
@@ -36,6 +34,7 @@ import { lastTrack } from "./experiences/tracks";
 import { Strokes } from "./experiences/Strokes";
 import "./experiences/experiences.css";
 export { Notes } from "./experiences/Notes";
+export { Drawing } from "./experiences/Drawing";
 
 const gestures = [
   {
@@ -311,145 +310,6 @@ export function Affection() {
         )}
       </div>
     </Drawer>
-  );
-}
-export function Drawing() {
-  const { db, patch, send, home } = useDuet();
-  const [color, pick] = useState("#006849"),
-    [stroke, sketch] = useState<Stroke | null>(null),
-    [width, weight] = useState(5);
-  const svg = useRef<SVGSVGElement>(null);
-  function coords(e: React.PointerEvent<SVGSVGElement>) {
-    const r = e.currentTarget.getBoundingClientRect();
-    return (
-      Math.round(((e.clientX - r.left) / r.width) * 360) +
-      " " +
-      Math.round(((e.clientY - r.top) / r.height) * 400)
-    );
-  }
-  function finish() {
-    if (!stroke) return;
-    patch({ drawing: [...db.drawing, stroke] });
-    sketch(null);
-  }
-  async function share() {
-    const str = new XMLSerializer().serializeToString(svg.current!);
-    const u = URL.createObjectURL(new Blob([str], { type: "image/svg+xml" }));
-    try {
-      const img = new window.Image();
-      img.src = u;
-      await img.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = 720;
-      canvas.height = 800;
-      canvas.getContext("2d")!.drawImage(img, 0, 0, 720, 800);
-      const b = await new Promise<Blob>((r) => canvas.toBlob((f) => r(f!)));
-      send({ type: "art", src: await saveBlob(b) });
-      home();
-    } catch {
-      toast("Couldn’t save the drawing.");
-    } finally {
-      URL.revokeObjectURL(u);
-    }
-  }
-  return (
-    <Page
-      title="Draw together"
-      right={
-        <IconButton
-          icon={Undo2}
-          label="Undo"
-          onClick={() => patch({ drawing: db.drawing.slice(0, -1) })}
-        />
-      }
-    >
-      <div className="stack items-center">
-        <svg
-          className="w-full max-w-[min(440px,52dvh)] h-auto touch-none rounded-2xl"
-          ref={svg}
-          width="360"
-          height="400"
-          viewBox="0 0 360 400"
-          aria-label="Drawing canvas"
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            sketch({ d: "M" + coords(e) + " l0.01 0", color, width });
-          }}
-          onPointerMove={(e) => {
-            if (stroke && e.buttons)
-              sketch({ ...stroke, d: stroke.d + " L" + coords(e) });
-          }}
-          onPointerUp={finish}
-          onPointerCancel={finish}
-        >
-          <rect width="360" height="400" fill="#fff" />
-          {[...db.drawing, stroke].map(
-            (s, i) =>
-              s && (
-                <path
-                  key={i}
-                  d={s.d}
-                  stroke={s.color}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={s.width}
-                  fill="none"
-                />
-              ),
-          )}
-        </svg>
-        <div className="flex flex-wrap justify-center">
-          {[
-            "#006849",
-            "#102F29",
-            "#E06934",
-            "#C73872",
-            "#297DCC",
-            "#8866DD",
-          ].map((c) => (
-            <button
-              className="size-12 grid place-items-center"
-              key={c}
-              aria-label={"Ink " + c}
-              onClick={() => pick(c)}
-            >
-              <span
-                className="rounded-full size-8 grid place-items-center text-white"
-                style={{ background: c }}
-              >
-                {c === color && <Check />}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="flex gap-4 w-full items-center">
-          <span className="text-sm shrink-0">Brush · {width}</span>
-          <Slider
-            aria-label="Brush width"
-            min={2}
-            max={20}
-            step={1}
-            value={[width]}
-            onValueChange={(v) => weight(v[0])}
-          />
-          <IconButton
-            icon={Trash2}
-            label="Clear canvas"
-            onClick={() => {
-              if (confirm("Clear your drawing?")) patch({ drawing: [] });
-            }}
-          />
-        </div>
-        <Button
-          className="w-full"
-          disabled={!db.drawing.length}
-          onClick={share}
-        >
-          <Send />
-          Send drawing
-        </Button>
-      </div>
-    </Page>
   );
 }
 export function MusicRoom() {

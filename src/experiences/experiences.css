@@ -78,3 +78,38 @@
   gap: 12px;
   padding: 40px 12px;
 }
+
+.us-drawing {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 470px);
+  margin: auto;
+  padding: 12px 16px 0;
+}
+.us-paper {
+  width: min(
+    100%,
+    max(210px, calc((var(--app-height) - 300px - var(--pad)) * 0.9))
+  );
+  height: auto;
+  aspect-ratio: 9/10;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--border);
+  background: white;
+  cursor: crosshair;
+}
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 580px) {
+  .us-drawing {
+    width: min(100%, 800px);
+    grid-template-columns: minmax(0, 1fr) minmax(288px, 1fr);
+    gap: 20px;
+  }
+  .us-paper {
+    width: min(
+      100%,
+      max(160px, calc((var(--app-height) - 90px - var(--pad)) * 0.9))
+    );
+  }
+}
