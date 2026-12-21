@@ -41,6 +41,9 @@ export function useOverlayFocus(route: string) {
       if (key >= depth) openers.current.delete(key);
 
     const frame = requestAnimationFrame(() => {
+      // A search result or an edit can already have focused the destination.
+      // Restoring Menu here would send the next Enter to the wrong control.
+      if (route === "chat" && document.activeElement?.closest(".chat")) return;
       const surface = document.querySelector<HTMLElement>(
         '[role="dialog"], .app > .page',
       );

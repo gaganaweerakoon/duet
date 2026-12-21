@@ -22,7 +22,8 @@ test("search for an older message, jump precisely and dismiss actions with Back"
     .filter({ hasText: "Found the playlist" });
   await expect(match).toHaveClass(/flash/);
   await expect(match).toBeInViewport({ ratio: 0.9 });
-  await match.locator(".bubble").tap();
+  await expect(match.locator(".bubble")).toBeFocused();
+  await page.keyboard.press("Enter");
   await button("Message info").tap();
   await expect(page.getByRole("dialog")).toContainText("Received");
   await page.goBack();
