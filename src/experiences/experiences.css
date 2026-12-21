@@ -1,0 +1,67 @@
+.experiences :is(button, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.experiences [data-slot="button"]:not(.tap) {
+  min-height: 48px;
+}
+.us-home {
+  padding: clamp(12px, 2.5dvh, 22px) 16px 0;
+}
+.us-mood {
+  padding: 18px 18px 4px;
+}
+.us-gestures {
+  padding-block: clamp(18px, 3.8dvh, 36px);
+}
+.us-gestures span {
+  width: clamp(50px, 8.2dvh, 66px);
+  aspect-ratio: 1;
+}
+.us-row {
+  min-height: clamp(63px, 10dvh, 88px);
+}
+@media (max-height: 690px) {
+  .us-home {
+    padding-inline: 12px;
+  }
+  .us-mood {
+    padding: 12px 15px 0;
+  }
+  .us-gestures {
+    padding-block: 15px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .us-gift[data-motion="pulse"] {
+    animation: us-pulse 0.72s ease-in-out;
+  }
+  .us-gift[data-motion="squeeze"] {
+    animation: us-squeeze 0.68s ease-in-out;
+  }
+  .us-gift[data-motion="float"] {
+    animation: us-float 0.65s ease-out;
+  }
+}
+@keyframes us-pulse {
+  20%,
+  65% {
+    transform: scale(1.18);
+  }
+  45% {
+    transform: scale(0.95);
+  }
+}
+@keyframes us-squeeze {
+  35% {
+    transform: scale(0.8, 1.1) rotate(-7deg);
+  }
+  72% {
+    transform: scale(1.1, 0.94) rotate(5deg);
+  }
+}
+@keyframes us-float {
+  45% {
+    transform: translateY(-14px) rotate(12deg) scale(1.1);
+  }
+}
