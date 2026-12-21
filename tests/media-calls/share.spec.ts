@@ -41,6 +41,10 @@ test("document and audio file retain downloads, captions and playback offline af
   await expect(
     page.locator(".message").last().locator("audio"),
   ).toHaveAttribute("src", /^blob:/);
+  // Chat stays mounted under the preview. A blob URL alone doesn't mean
+  // the history traversal back to chat has finished.
+  await expect(button(page, "Attach")).toBeVisible();
+  await page.waitForFunction(() => history.state?.level === 0);
   await page.reload();
   await expect(page.locator(".message [aria-label=queued]")).toHaveCount(2);
   await button(page, "Play audio").last().tap();
