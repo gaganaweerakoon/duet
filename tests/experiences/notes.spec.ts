@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { button, openUs, tap } from "./helpers";
+import { button, openUs, saved, tap } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
@@ -41,6 +41,7 @@ test("multiline notes, edit cancellation, read more, undo and reload", async ({
   await expect(page.getByText(/Dinner at sunset/)).toHaveCount(0);
   await tap(page, "Undo");
   await expect(page.getByText(/Dinner at sunset/)).toBeVisible();
+  await expect.poll(async () => (await saved(page))?.notes[0]?.text).toBe(text);
   await page.reload();
   await openUs(page);
   await tap(page, /Love notes.*Dinner at sunset/);
@@ -82,6 +83,9 @@ test("add, edit, complete, filter, reopen and restore a plan before resetting", 
   await expect(page.getByRole("checkbox").nth(1)).toHaveAccessibleName(
     "Picnic on the pier",
   );
+  await expect
+    .poll(async () => (await saved(page))?.list[1]?.text)
+    .toBe("Picnic on the pier");
   await page.reload();
   await openUs(page);
   await tap(page, /Bucket list.*Buy a kite/);
@@ -102,6 +106,7 @@ test("add, edit, complete, filter, reopen and restore a plan before resetting", 
   await tap(page, "Reset prototype");
   await tap(page, "Reset prototype");
   await expect(button(page, "Us")).toBeVisible();
+  await expect.poll(async () => (await saved(page))?.list.length).toBe(4);
   await page.reload();
   await openUs(page);
   await expect(button(page, /My mood.*Cozy/)).toBeVisible();

@@ -1,9 +1,7 @@
-import { useRef, useState, useEffect, type ReactNode } from "react";
-import { useDuet, moods, clock, picture } from "./model";
-import { Page, IconButton, Drawer, Face } from "./common";
+import { useRef, useState, type ReactNode } from "react";
+import { useDuet, moods } from "./model";
+import { Page, Drawer } from "./common";
 import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
-import { toast } from "sonner";
 import {
   Sun,
   Heart,
@@ -15,10 +13,6 @@ import {
   Check,
   ListChecks,
   Send,
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
   PenLine,
   ChevronRight,
   Coffee,
@@ -35,6 +29,7 @@ import { Strokes } from "./experiences/Strokes";
 import "./experiences/experiences.css";
 export { Notes } from "./experiences/Notes";
 export { Drawing } from "./experiences/Drawing";
+export { MusicRoom } from "./experiences/MusicRoom";
 
 const gestures = [
   {
@@ -249,7 +244,7 @@ export function Mood() {
 }
 
 export function Affection() {
-  const { view, db, home, back, send } = useDuet();
+  const { view, db, home, back, send, reply, selectReply } = useDuet();
   const [sent, setSent] = useState(false);
   const committed = useRef(false);
   const { phrase, emoji, color, motion, buzz } =
@@ -258,7 +253,8 @@ export function Affection() {
   function confirm() {
     if (committed.current) return;
     committed.current = true;
-    send({ text: phrase + " " + emoji });
+    send({ text: phrase + " " + emoji, reply: reply || undefined });
+    if (reply) selectReply("");
     setSent(true);
     if (db.vibrate && !matchMedia("(prefers-reduced-motion: reduce)").matches)
       navigator.vibrate?.(buzz);
@@ -310,91 +306,5 @@ export function Affection() {
         )}
       </div>
     </Drawer>
-  );
-}
-export function MusicRoom() {
-  const { db, send, view, home } = useDuet();
-  const [track, next] = useState(view.value === "Sunday" ? 1 : 0),
-    [on, play] = useState(false),
-    [at, seek] = useState(0),
-    [total, len] = useState(0);
-  const el = useRef<HTMLAudioElement>(null);
-  const song = ["Saltwater", "Sunday"][track],
-    src = "/" + song.toLowerCase() + ".mp3";
-  function change() {
-    next(1 - track);
-    seek(0);
-    play(false);
-  }
-  return (
-    <Page title="Listen together">
-      <div className="stack items-center">
-        <img
-          className="rounded-3xl object-cover w-full max-w-[min(42dvh,335px)] aspect-square"
-          alt="Album artwork"
-          src={picture(track ? "sun" : "waves")}
-        />
-        <audio
-          ref={el}
-          src={src}
-          onPlay={() => play(true)}
-          onPause={() => play(false)}
-          onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
-          onLoadedMetadata={(e) => len(e.currentTarget.duration)}
-          onEnded={() => seek(0)}
-        />
-        <div className="w-full max-w-sm">
-          <div className="flex justify-between items-center">
-            <div>
-              <h2>{song}</h2>
-              <p className="caption">Sample audio</p>
-            </div>
-            <IconButton
-              label="Share track"
-              icon={Send}
-              onClick={() => {
-                send({ type: "song", text: song, src });
-                home();
-              }}
-            />
-          </div>
-          <Slider
-            className="py-5"
-            aria-label="Song position"
-            value={[at]}
-            step={0.2}
-            max={total || 1}
-            onValueChange={(v) => {
-              el.current!.currentTime = v[0];
-              seek(v[0]);
-            }}
-          />
-          <div className="flex justify-between caption">
-            <span>{clock(at)}</span>
-            <span>{clock(total)}</span>
-          </div>
-        </div>
-        <div className="flex gap-7 items-center">
-          <IconButton label="Previous track" icon={SkipBack} onClick={change} />
-          <IconButton
-            label={on ? "Pause" : "Play"}
-            icon={on ? Pause : Play}
-            className="send size-16"
-            onClick={() => {
-              if (on) el.current?.pause();
-              else
-                el.current?.play().catch(() => toast("Playback unavailable"));
-            }}
-          />
-          <IconButton label="Next track" icon={SkipForward} onClick={change} />
-        </div>
-        <div className="flex items-center text-sm gap-2">
-          <Face className="size-8" />
-          {on
-            ? "Listening with " + db.name + " · Demo"
-            : "Playback is local to this device"}
-        </div>
-      </div>
-    </Page>
   );
 }

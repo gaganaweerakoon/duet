@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { button, openUs, tap } from "./helpers";
+import { button, openUs, saved, tap } from "./helpers";
 
 async function swipe(page: Page) {
   const canvas = page.getByLabel("Drawing canvas");
@@ -34,6 +34,9 @@ test("share immediately after a swipe and decode the final stroke after reload",
   await tap(page, "Send drawing");
   const art = button(page, "Open Drawing");
   await expect(art).toHaveCount(1);
+  await expect
+    .poll(async () => (await saved(page))?.msgs.at(-1)?.type)
+    .toBe("art");
   await page.reload();
   const img = art.locator("img");
   await expect(img).toHaveJSProperty("naturalWidth", 720);

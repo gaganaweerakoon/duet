@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { button, openUs, tap } from "./helpers";
+import { button, openUs, saved, tap } from "./helpers";
 
 test("my mood is independent of the partner, survives reload and can be cleared", async ({
   page,
@@ -10,6 +10,9 @@ test("my mood is independent of the partner, survives reload and can be cleared"
   await tap(page, /My mood.*Cozy/);
   await tap(page, /Missing you/);
   await expect(button(page, /My mood.*Missing you/)).toBeVisible();
+  await expect
+    .poll(async () => (await saved(page))?.mood)
+    .toContain("Missing you");
   await page.reload();
   await openUs(page);
   await expect(page.getByText("Feeling sunny")).toBeVisible();
@@ -58,6 +61,9 @@ test("reduced motion, offline hug, cancellation and repeated send", async ({
   );
   await expect(page.locator("body")).not.toHaveAttribute("data-buzz", "yes");
   await tap(page, "View chat");
+  await expect
+    .poll(async () => (await saved(page))?.msgs.at(-1)?.text)
+    .toBe("A hug for you 🫂");
   await page.reload();
   const hug = page.locator(".message").filter({ hasText: "A hug for you 🫂" });
   await expect(hug).toHaveCount(1);
@@ -67,4 +73,51 @@ test("reduced motion, offline hug, cancellation and repeated send", async ({
       .locator(".message")
       .filter({ hasText: /A kiss for you|Thinking of you/ }),
   ).toHaveCount(0);
+});
+
+test("all three affection actions respect disabled haptics and preserve the reply", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    navigator.vibrate = () => {
+      document.body.dataset.buzz = "yes";
+      return true;
+    };
+  });
+  await page.goto("/");
+  await tap(page, "Menu");
+  await tap(page, "Settings");
+  await page.getByRole("switch", { name: "Haptics" }).tap();
+  await expect(page.getByRole("switch", { name: "Haptics" })).not.toBeChecked();
+  await expect.poll(async () => (await saved(page))?.vibrate).toBe(false);
+  await page.reload();
+  await page.getByText("Remember this beach?", { exact: true }).tap();
+  await tap(page, "Reply");
+  await expect(page.getByText("Reply to Mira")).toBeVisible();
+  await openUs(page);
+  for (const [action, motion] of [
+    ["Thinking of you", "pulse"],
+    ["Hug", "squeeze"],
+    ["Kiss", "float"],
+  ]) {
+    await tap(page, action);
+    await tap(page, "Send to Mira");
+    await expect(page.locator("[data-motion=" + motion + "]")).toBeVisible();
+    await tap(page, "Back to Us");
+  }
+  await tap(page, "Back");
+  const thought = page
+    .locator(".message")
+    .filter({ hasText: "Thinking of you 💚" });
+  await expect(thought.locator(".quote")).toContainText("Remember this beach?");
+  for (const text of [
+    "Thinking of you 💚",
+    "A hug for you 🫂",
+    "A kiss for you 💋",
+  ]) {
+    await expect(
+      page.locator(".message").filter({ hasText: text }),
+    ).toHaveCount(1);
+  }
+  await expect(page.locator("body")).not.toHaveAttribute("data-buzz", "yes");
 });
