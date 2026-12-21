@@ -1,31 +1,11 @@
 import { useState, useRef } from "react";
-import {
-  useDuet,
-  day,
-  time,
-  summary,
-  type Msg,
-  picture,
-  saveBlob,
-} from "./model";
+import { useDuet, picture, saveBlob } from "./model";
 import { Page, Row, Drawer, Face, IconButton } from "./common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   Check,
-  Pin,
-  PinOff,
-  Pencil,
-  Info,
-  Reply,
-  Copy,
   Trash2,
   Search,
   Settings,
@@ -93,153 +73,8 @@ export function Menu() {
     </Drawer>
   );
 }
-export function Actions() {
-  const { db, edit, go, home, patch, selectReply, selectEdit, view, focus } =
-    useDuet();
-  const m = db.msgs.find((x) => x.id === view.value)!;
-  if (!m) return null;
-  function begin(editing = false) {
-    selectEdit(editing ? m.id : "");
-    selectReply(editing ? "" : m.id);
-    if (editing) patch({ draft: m.text });
-    home();
-    focus();
-  }
-  return (
-    <Drawer title="Message">
-      <div className="truncate mx-3 text-muted-foreground mb-3">
-        {summary(m)}
-      </div>
-      <div className="flex justify-around py-1 bg-background rounded-full mb-3">
-        {["❤️", "👍", "😂", "🥰", "🥹", "🔥", "🎉"].map((e) => (
-          <button
-            aria-label={"React " + e}
-            aria-pressed={m.reaction === e}
-            className="text-2xl w-11 h-11 rounded-full hover:scale-110 aria-pressed:bg-outgoing"
-            key={e}
-            onClick={() => {
-              edit(m.id, { reaction: m.reaction === e ? undefined : e });
-              home();
-            }}
-          >
-            {e}
-          </button>
-        ))}
-      </div>
-      <Row icon={Reply} title="Reply" onClick={() => begin()} />
-      {m.type === "text" && m.own && (
-        <Row icon={Pencil} title="Edit" onClick={() => begin(true)} />
-      )}
-      {m.text && (
-        <Row
-          icon={Copy}
-          title="Copy"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(m.text);
-              toast("Copied");
-            } catch {
-              toast("Clipboard unavailable");
-            }
-            home();
-          }}
-        />
-      )}
-      {!m.once && (
-        <Row
-          icon={db.pinned === m.id ? PinOff : Pin}
-          title={db.pinned === m.id ? "Unpin" : "Pin"}
-          onClick={() => {
-            patch({ pinned: db.pinned === m.id ? "" : m.id });
-            home();
-          }}
-        />
-      )}
-      <Row
-        icon={Info}
-        title="Message info"
-        onClick={() => go("info", m, true)}
-      />
-      <Row
-        icon={Trash2}
-        title="Delete"
-        destructive
-        onClick={() => go("delete", m, true)}
-      />
-    </Drawer>
-  );
-}
-export function Popups() {
-  const { view, db, home, patch, back, reset } = useDuet();
-  const m = view.value as Msg;
-  const [title, desc] =
-    view.name === "delete"
-      ? [
-          "Delete this message?",
-          m.own
-            ? "Remove this message from your phone or both sides of the demo conversation."
-            : "Remove this message from your local conversation.",
-        ]
-      : view.name === "reset"
-        ? [
-            "Reset this prototype?",
-            "All messages, notes, uploaded files and settings in this browser will be cleared. The sample chat will return.",
-          ]
-        : view.name === "info"
-          ? ["Message info", summary(m)]
-          : [
-              "Move to a new phone",
-              "The intended app pairs your new phone and transfers history directly. This browser prototype has no real device transfer or cloud backup.",
-            ];
-  function remove(both: boolean) {
-    patch({
-      msgs: db.msgs.filter((msg) => msg.id !== m.id),
-      pinned: db.pinned === m.id ? "" : db.pinned,
-    });
-    home();
-    toast(both ? "Deleted for both in the demo" : "Deleted for me");
-  }
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => {
-        if (!o) back();
-      }}
-    >
-      <DialogContent className="rounded-3xl bg-card sm:max-w-sm">
-        <DialogTitle className="pr-3">{title}</DialogTitle>
-        <DialogDescription className="max-h-24 overflow-auto break-words">
-          {desc}
-        </DialogDescription>
-        {view.name === "info" && (
-          <p className="capitalize">
-            {day(m.at)} · {time(m.at)} · {m.own ? m.status : "Received"}
-          </p>
-        )}
-        {view.name === "delete" && (
-          <>
-            <Button variant="destructive" onClick={() => remove(false)}>
-              Delete for me
-            </Button>
-            {m.own && (
-              <Button variant="outline" onClick={() => remove(true)}>
-                Delete for both
-              </Button>
-            )}
-          </>
-        )}
-        {view.name === "reset" && (
-          <Button variant="destructive" onClick={reset}>
-            Reset prototype
-          </Button>
-        )}
-        <Button variant="secondary" onClick={back}>
-          {["info", "transfer"].includes(view.name) ? "Done" : "Cancel"}
-        </Button>
-      </DialogContent>
-    </Dialog>
-  );
-}
+export { Actions, Popups, SearchPanel } from "./ui/Messages";
+
 export function Profile() {
   const { db, go, patch } = useDuet();
   const [name, setName] = useState(db.name);
@@ -319,48 +154,6 @@ export function Profile() {
             title="Settings"
             onClick={() => go("settings")}
           />
-        </div>
-      </div>
-    </Page>
-  );
-}
-export function SearchPanel() {
-  const { db, jump } = useDuet();
-  const [q, set] = useState("");
-  const matches = db.msgs
-    .filter(
-      (m) =>
-        !m.once && summary(m).toLowerCase().includes(q.trim().toLowerCase()),
-    )
-    .reverse();
-  return (
-    <Page title="Search chat">
-      <div className="stack">
-        <Input
-          placeholder="Search messages"
-          aria-label="Search messages"
-          autoFocus
-          value={q}
-          onChange={(e) => set(e.target.value)}
-          className="bg-card"
-        />
-        <p className="caption">
-          {q ? matches.length + " results" : "Recent messages"}
-        </p>
-        {!matches.length && <p>No messages found. Try another word.</p>}
-        <div className="surface divide-y">
-          {matches.map((m) => (
-            <button
-              key={m.id}
-              className="w-full text-left p-4 hover:bg-muted"
-              onClick={() => jump(m.id)}
-            >
-              <div className="text-xs text-muted-foreground">
-                {m.own ? "You" : db.name} · {day(m.at)} {time(m.at)}
-              </div>
-              <div className="truncate mt-1">{summary(m)}</div>
-            </button>
-          ))}
         </div>
       </div>
     </Page>

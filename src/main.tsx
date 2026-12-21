@@ -16,6 +16,7 @@ import {
 import { Attach, Gallery, Preview, Record, Viewer } from "./Media";
 import { Us, MusicRoom, Notes, Drawing, Mood, Affection } from "./Us";
 import { Call, Calls } from "./Calls";
+import { useBubblePan, useOverlayFocus, useViewport } from "./ui/navigation";
 import "./index.css";
 const views: Record<string, React.ComponentType> = {
   menu: Menu,
@@ -55,24 +56,22 @@ function App() {
   const { view, db, back, call } = useDuet();
   const [mini, miniaturize] = useState(false);
   const Overlay = views[view.name];
+  useViewport();
+  useBubblePan();
+  useOverlayFocus(view.name);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("[role=dialog]"))
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !e.repeat &&
+        !document.querySelector("[role=dialog]")
+      )
         back();
     };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   });
-  useEffect(() => {
-    const measure = () =>
-      document.documentElement.style.setProperty(
-        "--app-height",
-        Math.round(window.visualViewport?.height ?? window.innerHeight) + "px",
-      );
-    window.visualViewport?.addEventListener("resize", measure);
-    measure();
-    return () => window.visualViewport?.removeEventListener("resize", measure);
-  }, []);
   return (
     <>
       <div className="deskbrand">

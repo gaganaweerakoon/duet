@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "./fonts/fonts.css";
 @import "./duet.css";
+@import "./ui/overlays.css";
 
 :root {
   --app-height: 100dvh;
@@ -256,11 +257,9 @@
   width: min(100%, 580px);
   margin-inline: auto;
   padding-bottom: var(--pad);
-  max-height: calc(var(--app-height) - 18px);
-  animation-duration: 0.24s !important;
+  animation-duration: var(--duet-drawer) !important;
 }
 .drawer .row {
-  min-height: 53px;
   border-radius: 16px;
 }
 .thread {
@@ -701,7 +700,6 @@
     padding: 10px 20px 18px;
   }
   .drawer {
-    bottom: var(--top);
     width: var(--pane-width);
     border-radius: var(--corner);
   }
@@ -748,4 +746,31 @@
     animation: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Keep keyboard and switch focus distinct on every conversation color. */
+:is(button, a, [tabindex="0"], [data-slot="switch"]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+}
+:is(input, textarea):focus-visible {
+  outline: 2px solid var(--primary);
+}
+#message:focus-visible {
+  outline: none;
+}
+.field:has(:focus-visible) {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+:disabled {
+  cursor: not-allowed;
+}
+.row {
+  overflow-wrap: anywhere;
+}
+.row:disabled {
+  opacity: 0.55;
+}
+#root {
+  top: var(--app-offset, 0px);
 }

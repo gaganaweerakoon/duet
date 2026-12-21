@@ -51,7 +51,9 @@ export function Face({ className }: { className?: string }) {
   return (
     <Avatar className={cn("size-11", className)}>
       <AvatarImage src={src} alt="" className="object-cover" />
-      <AvatarFallback>{db.name[0]}</AvatarFallback>
+      <AvatarFallback className="bg-outgoing text-primary font-semibold">
+        {Array.from(db.name.trim())[0]?.toLocaleUpperCase() || "?"}
+      </AvatarFallback>
     </Avatar>
   );
 }
@@ -71,7 +73,9 @@ export function Page({
     <section className="page" aria-label={title}>
       <header className="bar">
         <IconButton label="Back" icon={ArrowLeft} onClick={back} />
-        <h1 className="grow">{title}</h1>
+        <h1 tabIndex={-1} className="grow min-w-0">
+          {title}
+        </h1>
         {right}
       </header>
       <div className={cn("scroll-pane", bodyClass)}>{children}</div>
@@ -81,11 +85,14 @@ export function Page({
 export function Drawer({
   title,
   children,
+  className,
 }: {
   title: string;
   children: ReactNode;
+  className?: string;
 }) {
   const { back } = useDuet();
+  const heading = useRef<HTMLHeadingElement>(null);
   return (
     <Sheet
       open
@@ -97,17 +104,28 @@ export function Drawer({
         aria-describedby={undefined}
         side="bottom"
         showCloseButton={false}
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        className="drawer overflow-y-auto bg-card text-card-foreground rounded-t-drawer gap-0 border-none"
+        onOpenAutoFocus={(event) => {
+          // Enter on a bubble must not activate a newly focused Close button.
+          event.preventDefault();
+          heading.current?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        className={cn(
+          "drawer overflow-y-auto bg-card text-card-foreground rounded-t-drawer gap-0 border-none",
+          className,
+        )}
       >
-        <div className="mx-auto my-3 w-11 h-1 rounded-full bg-border shrink-0" />
-        <SheetHeader className="flex-row p-0 gap-2 items-center justify-between pl-5 pr-2">
-          <SheetTitle className="text-[22px] tracking-tight truncate">
+        <SheetHeader className="sticky top-0 z-10 shrink-0 bg-card flex-row gap-2 items-center justify-between pl-5 pr-2 pt-2 pb-1">
+          <SheetTitle
+            ref={heading}
+            tabIndex={-1}
+            className="text-xl leading-tight tracking-tight wrap-anywhere"
+          >
             {title}
           </SheetTitle>
           <IconButton label="Close" icon={X} onClick={back} />
         </SheetHeader>
-        <div className="px-3 pt-2 pb-4">{children}</div>
+        <div className="drawer-body shrink-0 px-3 pb-4">{children}</div>
       </SheetContent>
     </Sheet>
   );
@@ -119,6 +137,8 @@ export function Row({
   sub,
   onClick,
   destructive,
+  disabled,
+  label,
   children,
 }: {
   icon: LucideIcon;
@@ -127,6 +147,8 @@ export function Row({
   detail?: string;
   onClick?: () => void;
   destructive?: boolean;
+  disabled?: boolean;
+  label?: string;
   children?: ReactNode;
 }) {
   const inner = (
@@ -146,18 +168,22 @@ export function Row({
         )}
       </span>
       {detail && (
-        <span className="text-sm text-muted-foreground truncate max-w-[38%]">
+        <span className="text-sm text-muted-foreground text-right max-w-[38%]">
           {detail}
         </span>
       )}
       {children ??
         (onClick && (
-          <ChevronRight size={18} className="text-muted-foreground" />
+          <ChevronRight size={18} className="text-muted-foreground shrink-0" />
         ))}
     </>
   );
   return onClick ? (
     <button
+      data-focus={title}
+      aria-label={label}
+      type="button"
+      disabled={disabled}
       className={cn("row hover:bg-muted", destructive && "text-destructive")}
       onClick={onClick}
     >
