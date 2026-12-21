@@ -1,0 +1,123 @@
+/* Import after Tailwind CSS v4 in your shadcn/ui stylesheet. */
+@custom-variant dark (&:is(.dark, .dark *));
+:root {
+  color-scheme: light;
+  --radius: 0.75rem;
+  --background: #eff4ef;
+  --card: #ffffff;
+  --foreground: #102f29;
+  --muted-foreground: #47635a;
+  --outgoing: #d1f2df;
+  --primary: #006849;
+  --primary-foreground: #ffffff;
+  --border: #ccdad2;
+  --card-foreground: #102f29;
+  --popover: #ffffff;
+  --popover-foreground: #102f29;
+  --secondary: #d1f2df;
+  --secondary-foreground: #102f29;
+  --muted: #eff4ef;
+  --accent: #d1f2df;
+  --accent-foreground: #102f29;
+  --destructive: #a63628;
+  --destructive-foreground: #ffffff;
+  --input: #47635a;
+  --ring: #006849;
+  --reaction: #bd3436;
+}
+.dark {
+  color-scheme: dark;
+  --radius: 0.75rem;
+  --background: #0e1816;
+  --card: #1b2d29;
+  --foreground: #f2f9f5;
+  --muted-foreground: #b4cac1;
+  --outgoing: #154735;
+  --primary: #aaebc9;
+  --primary-foreground: #102f29;
+  --border: #364d44;
+  --card-foreground: #f2f9f5;
+  --popover: #1b2d29;
+  --popover-foreground: #f2f9f5;
+  --secondary: #154735;
+  --secondary-foreground: #f2f9f5;
+  --muted: #0e1816;
+  --accent: #154735;
+  --accent-foreground: #f2f9f5;
+  --destructive: #ffb4a2;
+  --destructive-foreground: #102f29;
+  --input: #b4cac1;
+  --ring: #aaebc9;
+  --reaction: #ffad99;
+}
+.dark[data-oled="true"] {
+  color-scheme: dark;
+  --radius: 0.75rem;
+  --background: #000000;
+  --card: #151b19;
+  --foreground: #f6fbf8;
+  --muted-foreground: #bfcfc8;
+  --outgoing: #103b2e;
+  --primary: #aaebc9;
+  --primary-foreground: #102f29;
+  --border: #374842;
+  --card-foreground: #f6fbf8;
+  --popover: #151b19;
+  --popover-foreground: #f6fbf8;
+  --secondary: #103b2e;
+  --secondary-foreground: #f6fbf8;
+  --muted: #000000;
+  --accent: #103b2e;
+  --accent-foreground: #f6fbf8;
+  --destructive: #ffb4a2;
+  --destructive-foreground: #102f29;
+  --input: #bfcfc8;
+  --ring: #aaebc9;
+  --reaction: #ffad99;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-outgoing: var(--outgoing);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-border: var(--border);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-reaction: var(--reaction);
+  --color-incoming: var(--card);
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono", monospace;
+  --font-editorial: "Newsreader", Georgia, serif;
+  --radius-preview: 0.5rem;
+  --radius-bubble: 1rem;
+  --radius-composer: 1.5rem;
+  --radius-drawer: 1.75rem;
+  --spacing-touch: 3rem;
+}
+
+:root {
+  --duet-press: 120ms;
+  --duet-enter: 180ms;
+  --duet-drawer: 240ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duet-press: 0ms;
+    --duet-enter: 0ms;
+    --duet-drawer: 0ms;
+  }
+}
