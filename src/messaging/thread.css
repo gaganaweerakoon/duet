@@ -1,0 +1,82 @@
+.chat .timeline {
+  overflow-x: hidden;
+}
+.chat .timeline .message-day {
+  gap: 9px;
+}
+.chat .timeline .message-day:last-child:has(.message:nth-child(5)) {
+  gap: 9px;
+  min-height: calc(100cqh - var(--inset));
+}
+.chat .joined {
+  margin-top: -5px;
+}
+.chat .continues .theirs {
+  border-bottom-left-radius: 9px;
+}
+.chat .joined .theirs {
+  border-top-left-radius: 7px;
+}
+.chat .continues .own {
+  border-bottom-right-radius: 9px;
+}
+.chat .joined .own {
+  border-top-right-radius: 7px;
+}
+.chat .message .meta {
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+.chat .quote strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat .quote:disabled {
+  cursor: default;
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+.chat .message .quote {
+  width: 100%;
+  min-height: 48px;
+}
+.chat .message .bubble:focus-visible,
+.chat .thread button:focus-visible,
+.chat .thread a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.chat .field #message {
+  max-height: min(120px, max(48px, calc(var(--app-height) * 0.2)));
+}
+.chat .presence {
+  white-space: nowrap;
+  font-size: clamp(11px, 3.5vw, 13px);
+}
+.chat .message .reaction {
+  min-width: 42px;
+  height: 31px;
+  bottom: -18px;
+}
+.chat .message .reaction::after {
+  position: absolute;
+  inset: -6px -3px;
+  content: "";
+}
+.chat .message .action-peek {
+  height: 48px;
+  width: 48px;
+}
+@media (hover: none) {
+  .chat .message .media-actions {
+    display: grid;
+    opacity: 1;
+    align-self: flex-end;
+    color: var(--muted-foreground);
+  }
+  .chat .with-wall .media-actions svg {
+    background: var(--card);
+    border-radius: 99px;
+  }
+}

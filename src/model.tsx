@@ -49,24 +49,24 @@ export const date = (days: number, h: number, m: number) => {
   return d.setHours(h, m, 0, 0);
 };
 export function day(at: number) {
-  return at >= date(0, 0, 0)
-    ? "Today"
-    : at >= date(1, 0, 0)
-      ? "Yesterday"
-      : new Date(at).toLocaleDateString(undefined, {
-          day: "numeric",
-          month: "short",
-        });
+  const value = new Date(at);
+  const key = value.setHours(0, 0, 0, 0);
+  if (key === date(0, 0, 0)) return "Today";
+  if (key === date(1, 0, 0)) return "Yesterday";
+  return value.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year:
+      value.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined,
+  });
 }
+const timestamp = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 export const time = (at: number) =>
-  new Date(at)
-    .toLocaleTimeString([], {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: false,
-    })
-    .replace(/^0/, "")
-    .replace(/^:/, "0:");
+  timestamp.format(at).replace(/^0(?=[1-9])/, "");
 export const clock = (s: number) =>
   Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 export function summary(m?: Msg) {
@@ -281,6 +281,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
   const [views, nav] = useState<View[]>([]);
   const [activity, setActivity] = useState<string>();
   const storage = useRef(true);
+  const [session, nextSession] = useState(0);
   const reply = db.draftReply ?? "",
     editing = db.draftEdit ?? "";
   const selectReply = (draftReply: string) => patch({ draftReply });
@@ -356,16 +357,10 @@ export function Provider({ children }: { children: React.ReactNode }) {
   }
   function jump(key: string) {
     home();
-    setTimeout(() => {
-      const el = document.getElementById(key);
-      if (!el) {
-        toast("Message no longer available");
-        return;
-      }
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
-      el.classList.add("flash");
-      setTimeout(() => el.classList.remove("flash"), 1700);
-    }, 140);
+    // Chat stays mounted. Let it page in off-screen targets before measuring.
+    document
+      .querySelector(".timeline")
+      ?.dispatchEvent(new CustomEvent("duet-jump", { detail: key }));
   }
   function send(p: Payload) {
     const m: Msg = {
@@ -448,6 +443,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
           "Could not clear browser storage. Reset applies to this session only.",
         ),
       );
+    nextSession((n) => n + 1);
     setDB(initial());
     home();
   };
@@ -477,6 +473,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
     );
   return (
     <Context.Provider
+      key={session}
       value={{
         db,
         patch,
