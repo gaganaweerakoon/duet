@@ -65,3 +65,16 @@
     transform: translateY(-14px) rotate(12deg) scale(1.1);
   }
 }
+
+.experiences textarea.us-note-field {
+  min-height: 82px;
+  max-height: clamp(96px, 30dvh, 230px);
+  overflow-y: auto;
+}
+.us-empty {
+  color: var(--muted-foreground);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 40px 12px;
+}

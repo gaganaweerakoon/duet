@@ -1,18 +1,7 @@
 import { useRef, useState, useEffect, type ReactNode } from "react";
-import {
-  useDuet,
-  moods,
-  day,
-  id,
-  saveBlob,
-  clock,
-  picture,
-  type Stroke,
-} from "./model";
+import { useDuet, moods, saveBlob, clock, picture, type Stroke } from "./model";
 import { Page, IconButton, Drawer, Face } from "./common";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { toast } from "sonner";
 import {
@@ -28,7 +17,6 @@ import {
   Undo2,
   ListChecks,
   Send,
-  Plus,
   Play,
   Pause,
   SkipBack,
@@ -47,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { lastTrack } from "./experiences/tracks";
 import { Strokes } from "./experiences/Strokes";
 import "./experiences/experiences.css";
+export { Notes } from "./experiences/Notes";
 
 const gestures = [
   {
@@ -322,133 +311,6 @@ export function Affection() {
         )}
       </div>
     </Drawer>
-  );
-}
-export function Notes() {
-  const { db, patch, view } = useDuet(),
-    list = view.name === "list";
-  const [text, set] = useState("");
-  function submit() {
-    if (!text.trim()) return;
-    const item = { text: text.trim(), id: id() };
-    patch(
-      list
-        ? { list: [{ ...item, done: false }, ...db.list] }
-        : { notes: [{ ...item, own: true, at: Date.now() }, ...db.notes] },
-    );
-    set("");
-  }
-  return (
-    <Page title={list ? "Bucket list" : "Love notes"}>
-      <div className="stack">
-        {list ? (
-          <div className="flex gap-2">
-            <Input
-              value={text}
-              onChange={(e) => set(e.target.value)}
-              placeholder="Something to try together"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submit();
-              }}
-            />
-            <IconButton
-              label="Add to list"
-              className="send"
-              icon={Plus}
-              onClick={submit}
-            />
-          </div>
-        ) : (
-          <div className="surface p-3">
-            <Textarea
-              value={text}
-              className="bg-transparent border-0 shadow-none"
-              onChange={(e) => set(e.target.value)}
-              placeholder={"Leave " + db.name + " a note…"}
-            />
-            <Button
-              onClick={submit}
-              disabled={!text.trim()}
-              className="w-full mt-2"
-            >
-              Leave note
-            </Button>
-          </div>
-        )}
-        {list ? (
-          <div className="surface divide-y">
-            {db.list.map((m) => (
-              <div className="flex items-center gap-2 py-2 px-3" key={m.id}>
-                <button
-                  className="grow flex items-center text-left gap-3 min-h-12"
-                  role="checkbox"
-                  aria-checked={m.done}
-                  onClick={() =>
-                    patch({
-                      list: db.list.map((a) =>
-                        a.id === m.id ? { ...a, done: !a.done } : a,
-                      ),
-                    })
-                  }
-                >
-                  <span
-                    className={cn(
-                      "size-6 rounded-full border border-primary grid place-items-center shrink-0",
-                      m.done && "bg-primary text-primary-foreground",
-                    )}
-                  >
-                    {m.done && <Check size={16} />}
-                  </span>
-                  <span
-                    className={cn(
-                      "wrap-anywhere",
-                      m.done && "line-through text-muted-foreground",
-                    )}
-                  >
-                    {m.text}
-                  </span>
-                </button>
-                <IconButton
-                  icon={Trash2}
-                  label="Remove item"
-                  onClick={() =>
-                    patch({ list: db.list.filter((a) => a.id !== m.id) })
-                  }
-                />
-              </div>
-            ))}
-          </div>
-        ) : (
-          db.notes.map((m) => (
-            <article
-              key={m.id}
-              className={cn(
-                "rounded-3xl p-5",
-                m.own ? "bg-outgoing" : "bg-card",
-              )}
-            >
-              <p className="font-editorial italic text-[27px] leading-tight my-4 whitespace-pre-wrap wrap-anywhere">
-                {m.text}
-              </p>
-              <div className="flex justify-between items-center caption">
-                {m.own ? "You" : db.name} · {day(m.at)}
-                {m.own && (
-                  <IconButton
-                    icon={Trash2}
-                    label="Delete note"
-                    onClick={() =>
-                      patch({
-                        notes: db.notes.filter((item) => item.id !== m.id),
-                      })
-                    }
-                  />
-                )}
-              </div>
-            </article>
-          ))
-        )}
-      </div>
-    </Page>
   );
 }
 export function Drawing() {
