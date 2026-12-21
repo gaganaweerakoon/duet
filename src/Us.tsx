@@ -94,7 +94,7 @@ function PreviewRow({
 
 function MoodCard() {
   const { db, go } = useDuet();
-  const partner = db.partnerMood.trim();
+  const partner = db.partnerMood?.trim() ?? "";
   const Icon =
     [Sun, Coffee, Moon, Flower2, Cloud, Heart, CloudRain, Headphones][
       moods.indexOf(partner)
@@ -262,7 +262,7 @@ export function Affection() {
 
   return (
     <Drawer title={phrase}>
-      <div className="experiences grid px-2 gap-2 text-center">
+      <div className="experiences grid grid-cols-1 px-2 gap-2 text-center">
         <div
           aria-hidden
           className={cn(

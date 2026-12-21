@@ -117,3 +117,31 @@ test("add, edit, complete, filter, reopen and restore a plan before resetting", 
   await tap(page, /Love notes/);
   await expect(page.getByText("Remember the picnic")).toHaveCount(0);
 });
+
+test("copy a plan into an editable note and search without losing the composer draft", async ({
+  page,
+}) => {
+  await tap(page, /Bucket list/);
+  await button(page, "Edit plan").first().tap();
+  await tap(page, "Write a note from this plan");
+  const draft = page.getByRole("textbox", { name: "New note" });
+  await expect(draft).toHaveValue("Watch the sunrise by the sea");
+  await draft.fill("Sunrise by the sea at six?");
+  await tap(page, "Leave note");
+  await tap(page, "Cancel");
+  await expect(
+    page.getByRole("checkbox", { name: "Watch the sunrise by the sea" }),
+  ).toBeVisible();
+  await tap(page, "Back");
+  await tap(page, /Love notes.*Sunrise/);
+  await draft.fill("Keep this draft");
+  await tap(page, "Search notes");
+  const query = page.getByRole("searchbox", { name: "Search notes" });
+  await query.fill("SEA AT SIX");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByText("Sunrise by the sea at six?")).toBeVisible();
+  await query.fill("Nothing like this");
+  await expect(page.getByText("No matching notes")).toBeVisible();
+  await tap(page, "Close note search");
+  await expect(draft).toHaveValue("Keep this draft");
+});

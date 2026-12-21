@@ -123,3 +123,33 @@ test("failed export is recoverable and a repeated send creates one image", async
   });
   await expect(button(page, "Open Drawing")).toHaveCount(1);
 });
+
+test("Back during PNG encoding cancels the send and retains the sketch", async ({
+  page,
+}) => {
+  await page.getByLabel("Drawing canvas").tap();
+  await page.evaluate(() => {
+    const encode = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback) {
+      window.addEventListener(
+        "finish-export",
+        () =>
+          encode.call(this, (blob) => {
+            callback(blob);
+            document.body.dataset.encoded = "yes";
+          }),
+        { once: true },
+      );
+    };
+  });
+  await tap(page, "Send drawing");
+  await expect(page.getByText("Saving PNG…")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByLabel("Drawing preview")).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-export")));
+  await expect(page.locator("body")).toHaveAttribute("data-encoded", "yes");
+  await tap(page, "Back");
+  await expect(button(page, "Us")).toBeVisible();
+  await expect(button(page, "Open Drawing")).toHaveCount(0);
+  await expect.poll(async () => (await saved(page))?.drawing.length).toBe(1);
+});

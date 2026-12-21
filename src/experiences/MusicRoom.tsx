@@ -95,8 +95,11 @@ function Player({
     });
   }
 
+  // A track switch mounts a fresh audio element. Carry playback forward
+  // only on that switch, leaving subsequent pauses under user control.
   useLayoutEffect(() => {
     const el = audio.current!;
+    el.src = src;
     if (resume) play(el);
     return () => {
       el.pause();
@@ -126,7 +129,6 @@ function Player({
       <div className="us-controls">
         <audio
           ref={audio}
-          src={src}
           preload="metadata"
           onPlay={() => {
             onPlayChange(true);
@@ -170,13 +172,20 @@ function Player({
             <input
               type="range"
               className="us-seek w-full h-12 accent-primary"
+              style={{
+                backgroundSize:
+                  (duration ? (elapsed / duration) * 100 : 0) +
+                  "% 4px, 100% 4px",
+              }}
               aria-label="Song position"
               min={0}
               max={duration || 1}
               step="any"
               value={Math.min(elapsed, duration)}
               disabled={!duration}
-              aria-valuetext={clock(elapsed) + " of " + clock(duration)}
+              aria-valuetext={
+                clock(elapsed) + " of " + clock(Math.ceil(duration))
+              }
               onChange={(e) => {
                 const time = +e.target.value;
                 audio.current!.currentTime = time;

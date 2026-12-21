@@ -174,3 +174,28 @@
     grid-column: 2;
   }
 }
+
+.experiences [data-variant="default"]:focus-visible,
+.experiences .us-play:focus-visible,
+.experiences button[aria-pressed="true"]:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
+}
+
+@media (forced-colors: none) {
+  .us-seek {
+    appearance: none;
+    background-image:
+      linear-gradient(var(--primary), var(--primary)),
+      linear-gradient(var(--border), var(--border));
+    background-repeat: no-repeat;
+    background-position: left center;
+  }
+  .us-seek::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--primary);
+  }
+}

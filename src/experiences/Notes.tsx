@@ -6,10 +6,12 @@ import {
   Mail,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Undo2,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,9 +42,17 @@ function cancelOnEscape(e: KeyboardEvent, cancel: () => void) {
   }
 }
 
-function NoteForm({ note, cancel }: { note?: Note; cancel?: () => void }) {
+function NoteForm({
+  note,
+  cancel,
+  fromPlan,
+}: {
+  note?: Note;
+  cancel?: () => void;
+  fromPlan?: string;
+}) {
   const { db, patch } = useDuet();
-  const [draft, setDraft] = useState(note?.text ?? "");
+  const [draft, setDraft] = useState(note?.text ?? fromPlan ?? "");
   const text = draft.trim();
   function save(event: FormEvent) {
     event.preventDefault();
@@ -58,6 +68,10 @@ function NoteForm({ note, cancel }: { note?: Note; cancel?: () => void }) {
       const entry = { text, own: true, at: Date.now(), id: id() };
       patch((d) => ({ notes: [entry, ...d.notes] }));
       setDraft("");
+      if (fromPlan) {
+        toast("Added to Love notes");
+        cancel?.();
+      }
     }
   }
   return (
@@ -66,9 +80,10 @@ function NoteForm({ note, cancel }: { note?: Note; cancel?: () => void }) {
       onSubmit={save}
       onKeyDown={(e) => cancel && cancelOnEscape(e, cancel)}
     >
+      {fromPlan && <h3 className="px-2">New love note</h3>}
       <Textarea
         aria-label={note ? "Edit note" : "New note"}
-        autoFocus={!!note}
+        autoFocus={!!note || !!fromPlan}
         placeholder={"Leave " + db.name + " a note…"}
         className="us-note-field border-0 shadow-none resize-none"
         value={draft}
@@ -138,9 +153,23 @@ function NoteCard({ note, remove }: { note: Note; remove: () => void }) {
   );
 }
 
-function LoveNotes({ removed }: { removed: (r: Removal) => void }) {
+function LoveNotes({
+  removed,
+  searching,
+  closeSearch,
+}: {
+  removed: (r: Removal) => void;
+  searching: boolean;
+  closeSearch: () => void;
+}) {
   const { db, patch } = useDuet();
-  function remove(note: Note, next?: string) {
+  const [query, setQuery] = useState("");
+  const match = searching ? query.trim().toLocaleLowerCase() : "";
+  const results = match
+    ? db.notes.filter((n) => n.text.toLocaleLowerCase().includes(match))
+    : db.notes;
+  function remove(note: Note) {
+    const next = db.notes[db.notes.indexOf(note) + 1]?.id;
     patch((d) => ({ notes: d.notes.filter((n) => n.id !== note.id) }));
     removed({
       description: "Note deleted",
@@ -150,18 +179,28 @@ function LoveNotes({ removed }: { removed: (r: Removal) => void }) {
   }
   return (
     <>
-      <NoteForm />
-      {!db.notes.length && (
-        <div className="us-empty">
-          <Mail /> No notes yet
+      <div hidden={searching}>
+        <NoteForm />
+      </div>
+      {searching && (
+        <Input
+          autoFocus
+          aria-label="Search notes"
+          placeholder="Search notes on this device"
+          type="search"
+          className="bg-card"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => cancelOnEscape(e, closeSearch)}
+        />
+      )}
+      {!results.length && (
+        <div role="status" className="us-empty">
+          <Mail /> {match ? "No matching notes" : "No notes yet"}
         </div>
       )}
-      {db.notes.map((note, i) => (
-        <NoteCard
-          key={note.id}
-          note={note}
-          remove={() => remove(note, db.notes[i + 1]?.id)}
-        />
+      {results.map((note) => (
+        <NoteCard key={note.id} note={note} remove={() => remove(note)} />
       ))}
     </>
   );
@@ -170,6 +209,7 @@ function LoveNotes({ removed }: { removed: (r: Removal) => void }) {
 function PlanRow({ plan, remove }: { plan: Plan; remove: () => void }) {
   const { patch } = useDuet();
   const [draft, setDraft] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
   function cancel() {
     setDraft(null);
   }
@@ -184,6 +224,10 @@ function PlanRow({ plan, remove }: { plan: Plan; remove: () => void }) {
     }));
     cancel();
   }
+  if (writing && draft)
+    return (
+      <NoteForm fromPlan={draft.trim()} cancel={() => setWriting(false)} />
+    );
   if (draft !== null)
     return (
       <form
@@ -209,6 +253,15 @@ function PlanRow({ plan, remove }: { plan: Plan; remove: () => void }) {
           </Button>
           <Button disabled={!draft.trim()}>Save plan</Button>
         </div>
+        <Button
+          variant="secondary"
+          type="button"
+          disabled={!draft.trim()}
+          onClick={() => setWriting(true)}
+        >
+          <Mail />
+          Write a note from this plan
+        </Button>
       </form>
     );
   return (
@@ -344,15 +397,35 @@ function BucketList({ removed }: { removed: (r: Removal) => void }) {
 export function Notes() {
   const { view } = useDuet();
   const list = view.name === "list";
+  const [searching, setSearching] = useState(false);
   const [removal, setRemoval] = useState<Removal>();
   return (
-    <Page title={list ? "Bucket list" : "Love notes"} bodyClass="experiences">
+    <Page
+      title={list ? "Bucket list" : "Love notes"}
+      bodyClass="experiences"
+      right={
+        !list && (
+          <IconButton
+            icon={searching ? X : Search}
+            label={searching ? "Close note search" : "Search notes"}
+            onClick={() => setSearching(!searching)}
+          />
+        )
+      }
+    >
       <div className="stack">
         {list ? (
           <BucketList removed={setRemoval} />
         ) : (
-          <LoveNotes removed={setRemoval} />
+          <LoveNotes
+            removed={setRemoval}
+            searching={searching}
+            closeSearch={() => setSearching(false)}
+          />
         )}
+        <p className="text-center text-sm text-muted-foreground">
+          {list ? "Plans" : "Notes"} stay on this device
+        </p>
         {removal && (
           <div className="sticky bottom-1 flex items-center pl-4 pr-1 py-1 rounded-2xl bg-foreground text-background shadow-lg">
             <span role="status" className="grow text-sm">

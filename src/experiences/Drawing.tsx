@@ -226,7 +226,10 @@ export function Drawing() {
               </span>
               <input
                 disabled={locked}
-                className="h-12 w-full min-w-0 accent-primary"
+                className="us-seek h-12 w-full min-w-0 accent-primary"
+                style={{
+                  backgroundSize: ((width - 2) / 18) * 100 + "% 4px, 100% 4px",
+                }}
                 type="range"
                 aria-label="Brush width"
                 min="2"
