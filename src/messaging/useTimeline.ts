@@ -42,15 +42,20 @@ function useToday() {
   return today;
 }
 
-export function useTimeline(msgs: Msg[]) {
+export function useTimeline(msgs: Msg[], schedule: Msg[]) {
   const area = useRef<HTMLDivElement>(null);
   const [first, setFirst] = useState<number | null>(null);
   const [far, setFar] = useState(false);
-  const [unread, setUnread] = useState(0);
+  const [unreadIds, setUnread] = useState<string[]>([]);
+  const unread = useMemo(() => {
+    if (!unreadIds.length) return [];
+    const ids = new Set(msgs.map((m) => m.id));
+    return unreadIds.filter((id) => ids.has(id));
+  }, [msgs, unreadIds]);
   const [target, seek] = useState("");
   const following = useRef(true);
   const mark = useRef<ReturnType<typeof anchor>>(undefined);
-  const previous = useRef(msgs);
+  const previous = useRef({ msgs, schedule });
   const max = Math.max(0, msgs.length - WINDOW);
   const start = Math.min(first ?? max, max);
   const newer = start < max;
@@ -73,7 +78,7 @@ export function useTimeline(msgs: Msg[]) {
     following.current = true;
     mark.current = undefined;
     setFar(false);
-    setUnread(0);
+    setUnread((ids) => (ids.length ? [] : ids));
     setFirst(null);
     const el = area.current!;
     el.scrollTop = el.scrollHeight;
@@ -84,7 +89,8 @@ export function useTimeline(msgs: Msg[]) {
     following.current = !newer && remaining < 40;
     setFar(!following.current);
     if (following.current) {
-      setUnread(0);
+      setFirst(null);
+      setUnread((ids) => (ids.length ? [] : ids));
       mark.current = undefined;
     } else {
       mark.current = anchor(el);
@@ -123,18 +129,26 @@ export function useTimeline(msgs: Msg[]) {
   }, []);
 
   useLayoutEffect(() => {
-    const last = previous.current.at(-1);
-    previous.current = msgs;
+    const last = previous.current.msgs.at(-1);
+    const scheduled = previous.current.schedule;
+    previous.current = { msgs, schedule };
     if (last && last.id !== msgs.at(-1)?.id) {
       const at = msgs.findLastIndex((m) => m.id === last.id);
       if (at !== -1) {
         const added = msgs.slice(at + 1);
-        if (added.some((m) => m.own)) latest();
-        else if (!following.current) setUnread((n) => n + added.length);
+        // Only a deliberate send should take the reader away from history.
+        if (
+          added.some(
+            (m) => m.own && !scheduled.some((item) => item.id === m.id),
+          )
+        )
+          latest();
+        else if (!following.current)
+          setUnread((ids) => [...ids, ...added.map((m) => m.id)]);
       }
     }
     restore();
-  }, [msgs, start, today]);
+  }, [msgs, schedule, start, today]);
 
   const flashTimer = useRef(0);
   useEffect(() => () => clearTimeout(flashTimer.current), []);
@@ -164,5 +178,13 @@ export function useTimeline(msgs: Msg[]) {
     }
     seek("");
   }, [target, start, msgs]);
-  return { area, days, far, unread, latest, track };
+  return {
+    area,
+    days,
+    far,
+    unread: unread.length,
+    firstUnread: () => seek(unread[0]),
+    latest,
+    track,
+  };
 }

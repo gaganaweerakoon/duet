@@ -57,11 +57,11 @@
 .chat .message .reaction {
   min-width: 42px;
   height: 31px;
-  bottom: -18px;
+  bottom: -25px;
 }
 .chat .message .reaction::after {
   position: absolute;
-  inset: -6px -3px;
+  inset: -4px -3px;
   content: "";
 }
 .chat .message .action-peek {
@@ -136,4 +136,28 @@
 .chat .media-tile video {
   display: block;
   height: auto;
+}
+
+.chat .new-messages {
+  min-height: 44px;
+  margin-right: 8px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: 24px;
+  padding-inline: 16px;
+  font-size: 14px;
+  font-weight: 550;
+}
+@media (max-height: 460px) {
+  .chat .draft-context {
+    margin-bottom: 4px;
+    padding: 2px 4px;
+  }
+  .chat .draft-context .quote {
+    margin-bottom: 0;
+    padding-block: 3px;
+  }
+  .chat .field #message {
+    max-height: 48px;
+  }
 }

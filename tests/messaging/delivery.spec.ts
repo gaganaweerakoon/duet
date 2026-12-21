@@ -127,3 +127,35 @@ test("in-app deadline, offline deferral, and duplicate schedule IDs reconcile on
   await expect(p.locator("#soon")).toHaveCount(1);
   await expect(p.locator("#future")).toHaveCount(1);
 });
+
+test("a schedule firing during a viewer leaves the earlier message in place", async ({
+  page: p,
+}) => {
+  const now = await p.evaluate(() => Date.now());
+  await seed(p, {
+    autorespond: false,
+    schedule: [
+      {
+        id: "scheduled",
+        type: "text",
+        text: "Coming home",
+        own: true,
+        at: now,
+        scheduled: now + 60_000,
+      },
+    ],
+  });
+  const photo = button(p, "Open Photo").first();
+  await photo.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(button(p, "Latest message")).toBeVisible();
+  const position = () => p.locator(".timeline").evaluate((el) => el.scrollTop);
+  const before = await position();
+  await photo.tap();
+  await expect(button(p, "Zoom in")).toBeVisible();
+  await p.clock.fastForward(61_000);
+  await p.goBack();
+  await expect(button(p, "1 new message")).toBeVisible();
+  expect(Math.abs((await position()) - before)).toBeLessThanOrEqual(1);
+  await button(p, "1 new message").tap();
+  await expect(p.locator("#scheduled")).toBeInViewport();
+});

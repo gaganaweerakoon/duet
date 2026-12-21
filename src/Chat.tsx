@@ -35,12 +35,13 @@ import { useDuet, summary, time, type Msg, picture } from "./model";
 
 import "./messaging/thread.css";
 import { Content, LinkCard } from "./messaging/Content";
-export { LinkCard };
 import { useTimeline } from "./messaging/useTimeline";
 import { usePress } from "./messaging/usePress";
 
+export { LinkCard };
+
 function Meta({ m }: { m: Msg }) {
-  const I = {
+  const Receipt = {
     sent: Check,
     queued: Clock,
     delivered: CheckCheck,
@@ -56,7 +57,7 @@ function Meta({ m }: { m: Msg }) {
         {time(m.at)}
       </time>
       {m.own && (
-        <I
+        <Receipt
           size={16}
           aria-label={m.status}
           className={m.status === "read" ? "text-primary" : ""}
@@ -70,6 +71,7 @@ function group(a?: Msg, b?: Msg) {
     !!a &&
     !!b &&
     a.own === b.own &&
+    b.at >= a.at &&
     b.at - a.at < 300000 &&
     !a.reaction &&
     a.type !== "call" &&
@@ -115,7 +117,7 @@ const Bubble = memo(function Bubble({
         joined && "joined",
         follows && "continues",
         m.own ? "justify-end" : "justify-start",
-        m.reaction && "pb-[17px]",
+        m.reaction && "pb-[23px]",
       )}
     >
       {swipe !== 0 && (
@@ -172,7 +174,24 @@ const Bubble = memo(function Bubble({
           <button
             className="reaction"
             title="Remove reaction"
-            onClick={() => model.current.edit(m.id, { reaction: undefined })}
+            aria-label={"Remove reaction " + m.reaction}
+            onClick={() => {
+              model.current.edit(m.id, { reaction: undefined });
+              toast("Reaction removed", {
+                id: "undo-reaction",
+                action: {
+                  label: "Undo",
+                  onClick: () =>
+                    model.current.patch((d) => ({
+                      msgs: d.msgs.map((item) =>
+                        item.id === m.id && !item.reaction
+                          ? { ...item, reaction: m.reaction }
+                          : item,
+                      ),
+                    })),
+                },
+              });
+            }}
           >
             {m.reaction}
           </button>
@@ -214,20 +233,28 @@ export function Chat({ mini }: { mini: boolean }) {
     recording,
   } = data;
   const input = useRef<HTMLTextAreaElement>(null);
-  const { area, days, far, latest, track, unread } = useTimeline(db.msgs);
+  const { area, days, far, latest, track, unread, firstUnread } = useTimeline(
+    db.msgs,
+    db.schedule,
+  );
   const [round, mode] = useState(false);
   const byId = useMemo(() => new Map(db.msgs.map((m) => [m.id, m])), [db.msgs]);
   const quote = byId.get(editing || reply),
     pin = byId.get(db.pinned);
+  const lastSubmit = useRef(-Infinity);
+  const cancel = () => (editing ? selectEdit("") : selectReply(""));
   const submit = () => {
     const text = db.draft.trim();
     if (!text) return;
-    if (editing) edit(editing, { text, edited: true });
-    else send({ text, reply: reply || undefined });
-    patch({ draft: "" });
-    selectEdit("");
-    selectReply("");
-    input.current?.focus();
+    lastSubmit.current = performance.now();
+    if (editing) {
+      edit(editing, { text, edited: true });
+      selectEdit("");
+    } else {
+      send({ text, reply: reply || undefined });
+      patch({ draft: "", draftReply: undefined });
+    }
+    input.current?.focus({ preventScroll: true });
   };
   useLayoutEffect(() => {
     const el = input.current!;
@@ -235,6 +262,9 @@ export function Chat({ mini }: { mini: boolean }) {
     el.style.height = Math.min(120, el.scrollHeight) + "px";
   }, [db.draft]);
   const sendOrRecord = () => {
+    // The send button becomes a mic at the same coordinates after sending.
+    if (performance.now() - lastSubmit.current < 350 && !db.draft.trim())
+      return;
     if (db.draft.trim()) submit();
     else {
       mode(!round);
@@ -248,9 +278,9 @@ export function Chat({ mini }: { mini: boolean }) {
     }
   };
   const openLong = () => {
-    if (db.draft.trim()) {
-      if (!editing) go("schedule");
-    } else go("record", round);
+    if (editing) return;
+    if (db.draft.trim()) go("schedule");
+    else go("record", round);
   };
   const inactive = view.name !== "chat" && !mini;
   const { handlers } = usePress(openLong, {
@@ -258,11 +288,7 @@ export function Chat({ mini }: { mini: boolean }) {
     disabled: inactive,
   });
   return (
-    <main
-      className="chat"
-      aria-hidden={view.name !== "chat" && !mini}
-      inert={view.name !== "chat" && !mini}
-    >
+    <main className="chat" aria-hidden={inactive} inert={inactive}>
       <header className="bar chatbar">
         <button
           aria-label="Open profile and shared media"
@@ -382,29 +408,25 @@ export function Chat({ mini }: { mini: boolean }) {
         <div className="composer-wrap">
           {far && (
             <div className="absolute right-4 -top-14 flex items-center">
-              <span role="status" className="sr-only">
-                {unread > 0
-                  ? unread + (unread === 1 ? " new message" : " new messages")
-                  : ""}
-              </span>
+              {unread > 0 && (
+                <button
+                  onClick={firstUnread}
+                  className="new-messages"
+                  aria-live="polite"
+                >
+                  {unread} new {unread === 1 ? "message" : "messages"}
+                </button>
+              )}
               <IconButton
                 label="Latest message"
                 icon={ArrowDown}
                 onClick={latest}
                 className="bg-card shadow-md"
               />
-              {unread > 0 && (
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute -right-1 -top-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold min-w-5 h-5 px-1 text-center leading-5"
-                >
-                  {unread}
-                </span>
-              )}
             </div>
           )}
           {quote && (
-            <div className="flex items-center p-2 bg-card mb-2 rounded-2xl">
+            <div className="draft-context flex items-center p-2 bg-card mb-2 rounded-2xl">
               <span className="quote flex-1 min-w-0">
                 <strong>
                   {editing
@@ -413,15 +435,7 @@ export function Chat({ mini }: { mini: boolean }) {
                 </strong>
                 <span>{summary(quote)}</span>
               </span>
-              <IconButton
-                label="Cancel"
-                icon={X}
-                onClick={() => {
-                  if (editing) patch({ draft: "" });
-                  selectReply("");
-                  selectEdit("");
-                }}
-              />
+              <IconButton label="Cancel" icon={X} onClick={cancel} />
             </div>
           )}
           <div className="composer">
@@ -441,9 +455,7 @@ export function Chat({ mini }: { mini: boolean }) {
                 onKeyDown={(e) => {
                   if (e.key === "Escape" && (editing || reply)) {
                     e.stopPropagation();
-                    if (editing) patch({ draft: "" });
-                    selectEdit("");
-                    selectReply("");
+                    cancel();
                   }
                   if (
                     e.key === "Enter" &&
@@ -479,17 +491,18 @@ export function Chat({ mini }: { mini: boolean }) {
             </div>
             <IconButton
               className="send"
+              disabled={!!editing && !db.draft.trim()}
               label={
-                db.draft.trim()
-                  ? editing
-                    ? "Save edit"
-                    : "Send"
-                  : round
-                    ? "Video message"
-                    : "Voice message"
+                editing
+                  ? "Save edit"
+                  : db.draft.trim()
+                    ? "Send"
+                    : round
+                      ? "Video message"
+                      : "Voice message"
               }
               icon={
-                db.draft.trim() ? (editing ? Check : Send) : round ? Radio : Mic
+                editing ? Check : db.draft.trim() ? Send : round ? Radio : Mic
               }
               {...handlers}
               onKeyDown={(e) => {

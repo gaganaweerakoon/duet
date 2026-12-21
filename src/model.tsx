@@ -217,6 +217,7 @@ export type Stroke = { d: string; color: string; width: number };
 export type DB = ReturnType<typeof initial> & {
   draftReply?: string;
   draftEdit?: string;
+  savedDraft?: { draft: string; draftReply?: string };
   pendingReply?: { id: string; at: number };
 };
 type View = { name: string; value?: any };
@@ -294,6 +295,28 @@ export function useMediaSource(src = "") {
 export function useSrc(src = "") {
   return useMediaSource(src).url;
 }
+function restoreDraft(d: DB): Partial<DB> {
+  return {
+    draft: d.savedDraft?.draft ?? "",
+    draftReply: d.savedDraft?.draftReply,
+    draftEdit: undefined,
+    savedDraft: undefined,
+  };
+}
+
+// A target can disappear through the shared actions sheet while composing.
+function checkComposer(db: DB) {
+  let next = db;
+  if (
+    db.draftEdit &&
+    !db.msgs.some((m) => m.id === db.draftEdit && m.own && m.type === "text")
+  )
+    next = { ...db, ...restoreDraft(db) };
+  if (next.draftReply && !next.msgs.some((m) => m.id === next.draftReply))
+    next = { ...next, draftReply: undefined };
+  return next;
+}
+
 export function Provider({ children }: { children: React.ReactNode }) {
   const [db, setDB] = useState<DB>(initial),
     [loaded, load] = useState(false);
@@ -304,19 +327,44 @@ export function Provider({ children }: { children: React.ReactNode }) {
   const reply = db.draftReply ?? "",
     editing = db.draftEdit ?? "";
   const selectReply = (draftReply: string) => patch({ draftReply });
-  const selectEdit = (draftEdit: string) => patch({ draftEdit });
+  const selectEdit = (draftEdit: string) =>
+    patch((d) => {
+      if (!draftEdit) return d.draftEdit ? restoreDraft(d) : {};
+      return {
+        draftEdit,
+        savedDraft: d.savedDraft ?? {
+          draft: d.draft,
+          draftReply: d.draftReply,
+        },
+      };
+    });
   const patch: Data["patch"] = (p) =>
-    setDB((d) => ({ ...d, ...(typeof p === "function" ? p(d) : p) }));
+    setDB((d) => {
+      const delta = typeof p === "function" ? p(d) : p;
+      const next = { ...d, ...delta };
+      return delta.msgs || delta.draftReply || delta.draftEdit
+        ? checkComposer(next)
+        : next;
+    });
   const edit: Data["edit"] = (key, p) =>
     patch((d) => ({
       msgs: d.msgs.map((m) => (m.id === key ? { ...m, ...p } : m)),
     }));
-  const focus = () =>
-    setTimeout(() => document.getElementById("message")?.focus(), 70);
+  const focusTimer = useRef(0);
+  const focus = () => {
+    window.clearTimeout(focusTimer.current);
+    focusTimer.current = window.setTimeout(
+      () => document.getElementById("message")?.focus({ preventScroll: true }),
+      70,
+    );
+  };
   useEffect(() => {
     get<DB>("duet-v1")
       .then((saved) => {
-        if (saved) setDB(reconcile({ ...initial(), ...saved }, Date.now()));
+        if (saved)
+          setDB(
+            checkComposer(reconcile({ ...initial(), ...saved }, Date.now())),
+          );
       })
       .catch(() => {
         // A failed read must never overwrite existing history or prune its files.
@@ -330,7 +378,10 @@ export function Provider({ children }: { children: React.ReactNode }) {
     history.replaceState({ level: 0 }, "");
     const pop = () => nav((v) => v.slice(0, history.state?.level ?? 0));
     window.addEventListener("popstate", pop);
-    return () => window.removeEventListener("popstate", pop);
+    return () => {
+      window.clearTimeout(focusTimer.current);
+      window.removeEventListener("popstate", pop);
+    };
   }, []);
   useLayoutEffect(() => {
     if (!loaded || !storage.current) return;
@@ -354,6 +405,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
   }, [db.mode, db.accent]);
   const call = views.find((v) => v.name === "call");
   const go: Data["go"] = (name, value, replace = false) => {
+    window.clearTimeout(focusTimer.current);
     if (call && name === "call") {
       toast("Return to the active call using the call timer.");
       return;
@@ -395,7 +447,10 @@ export function Provider({ children }: { children: React.ReactNode }) {
         toast("Choose a future time");
         return;
       }
-      patch((d) => ({ schedule: [...d.schedule, m] }));
+      patch((d) => ({
+        schedule: [...d.schedule, m],
+        ...(d.draftEdit ? { draftEdit: undefined, savedDraft: undefined } : {}),
+      }));
       toast("Scheduled on this device");
       return;
     }
@@ -452,6 +507,8 @@ export function Provider({ children }: { children: React.ReactNode }) {
     previous.current = last?.id;
   }, [msgs, db.notifications, db.name]);
   const reset = () => {
+    window.clearTimeout(focusTimer.current);
+    toast.dismiss();
     setActivity(undefined);
     clear()
       .then(() => {
