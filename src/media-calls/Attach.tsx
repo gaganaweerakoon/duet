@@ -187,7 +187,7 @@ export function Attach() {
                     key={t}
                     aria-pressed={filter === t}
                     onClick={() => setFilter(t)}
-                    className="px-2 min-h-12 text-sm rounded-full aria-pressed:bg-outgoing aria-pressed:text-primary"
+                    className="px-2 min-w-12 min-h-12 text-sm rounded-full aria-pressed:bg-outgoing aria-pressed:text-primary"
                   >
                     {t}
                   </button>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Phone,
   PhoneOff,
@@ -14,14 +14,20 @@ import {
   EllipsisVertical,
   Check,
   Bluetooth,
+  Smartphone,
+  ArrowDownLeft,
+  ArrowUpRight,
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { Face, IconButton, Page, Row, useTimer } from "./common";
+import { Face, IconButton, Page, Row, Drawer } from "./common";
 import { useDuet, day, clock, picture, useSrc, time } from "./model";
-import { cn } from "./lib/utils";
+import { callLevels } from "./media-calls/navigation";
+import "./media-calls/calls.css";
+
 export function Calls() {
   const { db, go } = useDuet();
+  const entries = db.msgs.filter((m) => m.type === "call").reverse();
   return (
     <Page title="Calls">
       <div className="stack">
@@ -32,157 +38,328 @@ export function Calls() {
             icon={Video}
             onClick={() => go("call", { video: true })}
           />
+        </div>
+        <div className="surface">
           <Row
             title="Try an incoming call"
             icon={PhoneIncoming}
             onClick={() => go("call", { incoming: true })}
           />
-        </div>
-        <h3>Call history</h3>
-        <div className="surface divide-y">
-          {db.msgs
-            .filter((m) => m.type === "call")
-            .reverse()
-            .map((m) => (
-              <Row
-                title={m.text}
-                sub={day(m.at) + " · " + time(m.at)}
-                icon={m.text.includes("Video") ? Video : Phone}
-                key={m.id}
-                onClick={() => go("call", { video: m.text.includes("Video") })}
-              />
-            ))}
+          <Row
+            title="Try an incoming video call"
+            icon={Video}
+            onClick={() => go("call", { incoming: true, video: true })}
+          />
         </div>
         <p className="caption">
-          These controls simulate a call. No one is contacted and neither your
-          camera nor your mic is active.
+          Simulated calls use sample images. Your camera and microphone stay
+          off. Nobody is contacted.
         </p>
+        <h3>Call history</h3>
+        <div className="surface divide-y">
+          {!entries.length && (
+            <p className="p-4 text-muted-foreground">No calls yet</p>
+          )}
+          {entries.map((m) => (
+            <Row
+              key={m.id}
+              title={m.text}
+              sub={
+                (m.own ? "Outgoing" : "Incoming") +
+                " · " +
+                day(m.at) +
+                " · " +
+                time(m.at)
+              }
+              icon={m.own ? ArrowUpRight : ArrowDownLeft}
+              onClick={() => go("call", { video: /video/i.test(m.text) })}
+            />
+          ))}
+        </div>
       </div>
     </Page>
   );
 }
+
+const modes = [
+  { title: "Save data", detail: "Favors lower data use" },
+  { title: "Adaptive", detail: "Balances detail and data use" },
+  { title: "High", detail: "Favors picture detail" },
+];
+const routes = [
+  { name: "Speaker", icon: Volume2 },
+  { name: "Earpiece", icon: Smartphone },
+  { name: "Bluetooth", icon: Bluetooth },
+];
+function Options({
+  output,
+  route,
+}: {
+  output: string;
+  route: (r: string) => void;
+}) {
+  const { db, patch, back } = useDuet();
+  return (
+    <Drawer title="Call settings">
+      <div className="mc-options px-1 pb-1">
+        <p className="caption">
+          Simulated controls. Audio stays on this device and video quality is
+          illustrative.
+        </p>
+        <h3 className="mt-4 mb-2">Video quality</h3>
+        <div className="flex gap-1">
+          {modes.map(({ title }) => (
+            <button
+              key={title}
+              aria-pressed={db.callQuality === title}
+              className="mc-choice"
+              onClick={() => patch(() => ({ callQuality: title }))}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+        <p className="caption mt-2" role="status">
+          {modes.find((m) => m.title === db.callQuality)?.detail}
+        </p>
+        <label className="flex items-center justify-between gap-3 min-h-16 border-y my-3">
+          <span className="text-sm font-medium">
+            Mirror self-view only
+            <span className="block text-xs text-muted-foreground">
+              Front camera preview
+            </span>
+          </span>
+          <Switch
+            aria-label="Mirror self-view only"
+            checked={db.mirrored}
+            onCheckedChange={(mirrored) => patch(() => ({ mirrored }))}
+          />
+        </label>
+        <h3>Audio output</h3>
+        {routes.map(({ name, icon: Icon }) => (
+          <button
+            className="min-h-12 w-full flex items-center gap-3 text-sm aria-pressed:text-primary"
+            key={name}
+            aria-pressed={output === name}
+            onClick={() => route(name)}
+          >
+            <Icon size={20} />
+            {name}
+            {output === name && <Check className="ml-auto" size={20} />}
+          </button>
+        ))}
+        <Button className="w-full mt-2" onClick={back}>
+          Done
+        </Button>
+      </div>
+    </Drawer>
+  );
+}
+
 export function Call({ onMini }: { onMini: (v: boolean) => void }) {
-  const { db, view, home, send, patch, call } = useDuet();
+  const { db, view, home, send, call } = useDuet();
   const info = call!.value;
-  const [stage, set] = useState(info.incoming ? "incoming" : "calling"),
-    [video, cam] = useState(!!info.video),
-    [mute, mic] = useState(false),
-    [rear, flip] = useState(false),
-    [options, menu] = useState(false),
-    [mini, miniaturize] = useState(false),
-    [output, route] = useState("Speaker");
+  const [stage, setStage] = useState<"incoming" | "calling" | "active">(
+    info.incoming ? "incoming" : "calling",
+  );
+  const [video, cam] = useState(!!info.video);
+  const [mute, mic] = useState(false);
+  const [rear, flip] = useState(false);
+  const [options, menu] = useState(false);
+  const [mini, shrink] = useState(false);
+  const [output, route] = useState("Speaker");
+  const [seconds, tick] = useState(0);
   const src = useSrc(db.avatar);
+  const [broken, fail] = useState(false);
+  const started = useRef<number | null>(null);
+  const usedVideo = useRef(!!info.video);
+  const ended = useRef(false);
+  const level = useRef(history.state?.level);
   const connected = stage === "active";
+  const ringing = stage === "incoming";
+  const OutputIcon = routes.find((r) => r.name === output)!.icon;
+  const elapsed = () =>
+    started.current === null
+      ? 0
+      : Math.floor((performance.now() - started.current) / 1000);
+  function answer() {
+    if (ended.current || started.current !== null) return;
+    started.current = performance.now();
+    setStage("active");
+  }
   useEffect(() => {
     if (stage === "calling") {
-      const t = setTimeout(() => set("active"), 1400);
-      return () => clearTimeout(t);
+      const key = setTimeout(answer, 1400);
+      return () => clearTimeout(key);
+    }
+    if (connected) {
+      const key = setInterval(() => tick(elapsed()), 250);
+      return () => clearInterval(key);
     }
   }, [stage]);
-  useEffect(() => () => onMini(false), []);
-  const elapsed = useTimer(connected);
+  useLayoutEffect(() => {
+    callLevels.set(call!, level.current);
+    return () => {
+      callLevels.delete(call!);
+      onMini(false);
+    };
+  }, [call]);
+  function log() {
+    if (ended.current) return;
+    ended.current = true;
+    const kind = usedVideo.current ? "Video" : "Voice";
+    const text =
+      started.current !== null
+        ? kind + " call · " + clock(elapsed())
+        : (info.incoming ? "Declined" : "Canceled") +
+          " " +
+          kind.toLowerCase() +
+          " call";
+    send({ type: "call", text, own: !info.incoming, duration: elapsed() });
+  }
   function end() {
-    const msg = connected
-      ? (video ? "Video" : "Voice") + " call · " + clock(elapsed)
-      : (stage === "incoming" ? "Missed" : "Canceled") + " call";
-    send({ type: "call", text: msg, own: !info.incoming });
-    onMini(false);
+    if (ended.current) return;
+    log();
     home();
+  }
+  // A settings sheet uses a second entry at the same model level. Back
+  // dismisses the sheet without also ending the call or popping the chat.
+  function configure() {
+    if (options || history.state?.duetCallSettings) return;
+    history.pushState({ ...history.state, duetCallSettings: true }, "");
+    menu(true);
+  }
+  const latestLog = useRef(log);
+  latestLog.current = log;
+  useEffect(() => {
+    // Keep this listener mounted across provider renders. The provider can
+    // synchronously change views during the very same popstate dispatch.
+    function pop() {
+      menu(!!history.state?.duetCallSettings);
+    }
+    window.addEventListener("popstate", pop, true);
+    return () => {
+      window.removeEventListener("popstate", pop, true);
+      if ((history.state?.level ?? 0) < level.current) latestLog.current();
+    };
+  }, []);
+  function minimize(value: boolean) {
+    onMini(value);
+    shrink(value);
   }
   if (view.name !== "call") return null;
   if (mini)
     return (
-      <div className="minicall">
+      <div className="minicall mc-mini">
         <button
+          className="min-h-12 flex items-center gap-2 text-sm"
           aria-label="Return to call"
-          className="flex gap-2 items-center"
-          onClick={() => {
-            miniaturize(false);
-            onMini(false);
-          }}
+          onClick={() => minimize(false)}
         >
           <Face className="size-8" />
-          {clock(elapsed)}
-          <Maximize2 size={18} />
+          <span className="text-left">
+            <span className="block text-xs text-[#aaebc9]">Simulated</span>
+            <span className="tabular-nums">
+              {connected ? clock(seconds) : ringing ? "Incoming" : "Calling…"}
+            </span>
+          </span>
+          {mute ? <MicOff size={16} /> : <Maximize2 size={16} />}
         </button>
         <IconButton
           icon={PhoneOff}
-          label="End call"
+          label={ringing ? "Decline" : "End call"}
+          className="mc-hangup"
           onClick={end}
-          className="size-10 bg-red-700"
         />
       </div>
     );
+  const showVideo = video && connected && src && !broken;
   return (
-    <section className="page call-page">
-      {video && connected && (
+    <section className="page call-page mc-call" aria-label="Simulated call">
+      {showVideo && (
         <img
+          className="absolute inset-0 size-full object-cover"
           src={src}
           alt={db.name}
-          className="absolute inset-0 size-full object-cover"
+          onError={() => fail(true)}
         />
       )}
-      <div className="relative flex items-center justify-between w-full p-2 bg-linear-to-b from-black/60 to-transparent">
+      <header className="mc-callbar">
         <IconButton
           label="Minimize call"
           icon={ChevronDown}
-          onClick={() => {
-            onMini(true);
-            miniaturize(true);
-          }}
+          onClick={() => minimize(true)}
         />
-        <div className="text-center py-3 min-w-0">
-          <b className="text-lg block truncate">
-            {video && connected ? db.name : "Duet"}
-          </b>
-          <div className="text-[13px]">
-            Simulated call
-            {connected
-              ? " · " +
-                clock(elapsed) +
-                " · " +
-                (video ? db.callQuality : output)
-              : ""}
-          </div>
+        <div className="min-w-0 grow text-center">
+          <h1>{showVideo ? db.name : "Duet"}</h1>
+          <p className="text-[13px] tabular-nums">
+            Simulated call{connected && " · " + clock(seconds)}
+            {!ringing && " · " + (video ? db.callQuality : output)}
+          </p>
         </div>
         <IconButton
           label="Call settings"
           icon={EllipsisVertical}
-          onClick={() => menu(true)}
+          onClick={configure}
         />
+      </header>
+      <div className="mc-stage">
+        {!showVideo && (
+          <div className="flex flex-col items-center text-center gap-3 max-w-full">
+            <Face className="mc-face" />
+            <h2 className="text-3xl max-w-full truncate px-4">{db.name}</h2>
+            <p className="text-[#aaebc9]">
+              {ringing
+                ? video
+                  ? "Incoming video call"
+                  : "Incoming voice call"
+                : !connected
+                  ? "Calling…"
+                  : video
+                    ? "Partner preview unavailable"
+                    : mute
+                      ? "Microphone muted"
+                      : "Voice call"}
+            </p>
+          </div>
+        )}
+        {video && connected && (
+          <button
+            className="mc-self"
+            aria-label="Switch camera preview"
+            onClick={() => flip(!rear)}
+          >
+            <img
+              className="object-cover size-full"
+              style={{
+                transform: !rear && db.mirrored ? "scaleX(-1)" : "none",
+              }}
+              src={picture(rear ? "bay" : "him")}
+              alt="Sample self-view"
+            />
+            <span className="absolute inset-x-0 bottom-0 bg-black/65 text-xs py-1">
+              {rear ? "Rear" : "You · Demo"}
+            </span>
+          </button>
+        )}
       </div>
-      {(!video || !connected) && (
-        <div className="flex flex-col grow justify-center items-center gap-4">
-          <Face className="size-32" />
-          <h2 className="text-3xl text-white break-all">{db.name}</h2>
-          <p className="text-[#AAEBC9]">
-            {stage === "incoming"
-              ? "Incoming voice call"
-              : stage === "calling"
-                ? "Calling…"
-                : mute
-                  ? "Microphone muted"
-                  : "Voice call"}
-          </p>
-        </div>
-      )}
-      {stage === "incoming" ? (
-        <div className="flex justify-around mb-20 items-center">
-          <div className="grid gap-3 justify-items-center">
+      {ringing ? (
+        <div className="mc-ring">
+          <div>
             <IconButton
-              label="Decline"
-              className="size-18 bg-red-700"
-              onClick={end}
               icon={PhoneOff}
+              label="Decline"
+              className="mc-hangup"
+              onClick={end}
             />
             Decline
           </div>
-          <div className="grid gap-3 justify-items-center">
+          <div>
             <IconButton
+              icon={video ? Video : Phone}
               label="Answer"
-              className="size-18 bg-[#AAEBC9] text-[#102F29]"
-              onClick={() => set("active")}
-              icon={Phone}
+              className="mc-answer"
+              onClick={answer}
             />
             Answer
           </div>
@@ -190,98 +367,56 @@ export function Call({ onMini }: { onMini: (v: boolean) => void }) {
       ) : (
         <>
           {video && connected && (
-            <button
-              aria-label="Switch camera preview"
-              onClick={() => flip(!rear)}
-              className="self-end relative mt-auto mr-5 mb-5 rounded-2xl overflow-hidden ring-1 ring-white/80"
-            >
-              <img
-                className={cn(
-                  "object-cover w-[105px] h-[145px]",
-                  !rear && db.mirrored && "-scale-x-100",
-                )}
-                src={picture(rear ? "bay" : "him")}
-                alt="Sample self-view"
-              />
-              <span className="absolute inset-x-0 bottom-0 p-1 text-xs bg-black/45">
-                {rear ? "Rear" : "You · Demo"}
-              </span>
-            </button>
+            <div className="mc-route">
+              <button onClick={configure} aria-label="Audio output">
+                <OutputIcon size={16} />
+                {output}
+              </button>
+            </div>
           )}
-          <div className="relative bg-[#102F29] p-3 flex justify-around rounded-full m-3">
+          <div className="mc-controls">
             <IconButton
               className={mute ? "on" : "control"}
+              aria-pressed={mute}
               label={mute ? "Unmute" : "Mute"}
               icon={mute ? MicOff : Mic}
               onClick={() => mic(!mute)}
             />
             <IconButton
-              className="control"
+              className={video ? "control" : "on"}
+              aria-pressed={video}
               label={video ? "Turn camera off" : "Turn camera on"}
               icon={video ? Video : VideoOff}
-              onClick={() => cam(!video)}
+              onClick={() => {
+                if (!video) usedVideo.current = true;
+                cam(!video);
+              }}
             />
             {video ? (
               <IconButton
-                className="control"
                 label="Switch camera"
+                className="control"
                 icon={SwitchCamera}
                 onClick={() => flip(!rear)}
               />
             ) : (
               <IconButton
-                className="control"
                 label="Audio output"
-                icon={output === "Bluetooth" ? Bluetooth : Volume2}
-                onClick={() => menu(true)}
+                className="control"
+                icon={OutputIcon}
+                onClick={configure}
               />
             )}
             <IconButton
-              className="bg-[#c13730] hover:bg-red-700 hover:text-white"
-              icon={PhoneOff}
               label="End call"
+              icon={PhoneOff}
+              className="mc-hangup"
               onClick={end}
             />
           </div>
         </>
       )}
-      {options && (
-        <section className="absolute bottom-0 bg-card text-foreground rounded-t-drawer p-5 w-full grid gap-3 max-h-full overflow-auto">
-          <h2>Call settings</h2>
-          <h3>Video quality</h3>
-          <div className="flex flex-wrap gap-2">
-            {["Save data", "Adaptive", "High"].map((q) => (
-              <Button
-                variant={db.callQuality === q ? "default" : "secondary"}
-                key={q}
-                onClick={() => patch({ callQuality: q })}
-              >
-                {q}
-              </Button>
-            ))}
-          </div>
-          <div className="flex justify-between items-center py-2">
-            Mirror self-view only
-            <Switch
-              aria-label="Mirror self-view only"
-              checked={db.mirrored}
-              onCheckedChange={(v) => patch({ mirrored: v })}
-            />
-          </div>
-          <h3>Audio output</h3>
-          {["Speaker", "Earpiece", "Bluetooth"].map((r) => (
-            <button
-              key={r}
-              className="flex justify-between py-2"
-              onClick={() => route(r)}
-            >
-              {r}
-              {r === output && <Check size={20} />}
-            </button>
-          ))}
-          <Button onClick={() => menu(false)}>Done</Button>
-        </section>
-      )}
+      {options && <Options output={output} route={route} />}
     </section>
   );
 }

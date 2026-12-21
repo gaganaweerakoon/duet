@@ -1,0 +1,131 @@
+.mc-call .mc-callbar {
+  display: flex;
+  align-items: center;
+  position: relative;
+  padding: 12px 8px;
+  background: linear-gradient(180deg, #071914bf, #07191470);
+}
+.mc-call .mc-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.mc-call .mc-face {
+  width: clamp(68px, 18dvh, 146px);
+  height: auto;
+  aspect-ratio: 1;
+  margin-bottom: 12px;
+}
+.mc-call .mc-self {
+  position: absolute;
+  bottom: 12px;
+  right: 18px;
+  height: clamp(92px, 20dvh, 170px);
+  aspect-ratio: 0.7;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1.5px solid white;
+  box-shadow: 0 3px 12px #0004;
+}
+.mc-call .mc-controls,
+.mc-call .mc-ring {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  width: min(94%, 412px);
+  margin: 0 auto;
+}
+.mc-call .mc-controls {
+  background: #102f29;
+  padding: 12px 4px;
+  border-radius: 99px;
+}
+.mc-controls .tap {
+  width: clamp(48px, 14vw, 58px);
+  height: auto;
+  aspect-ratio: 1;
+}
+.mc-call .mc-ring {
+  margin-bottom: min(10dvh, 92px);
+}
+.mc-ring > div {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 550;
+}
+.mc-ring .tap {
+  width: 72px;
+  height: 72px;
+}
+.mc-ring .tap svg.lucide {
+  width: 28px;
+  height: 28px;
+}
+.mc-ring .mc-answer {
+  background: #aaebc9;
+  color: #102f29;
+}
+.mc-call .mc-hangup,
+.mc-mini .mc-hangup {
+  background: #bd372e;
+  color: white;
+}
+.mc-call .mc-route {
+  position: absolute;
+  left: 16px;
+  bottom: calc(108px + var(--pad));
+}
+.mc-call .mc-route button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  min-height: 48px;
+  background: #091311b8;
+  border-radius: 99px;
+  padding: 0 14px;
+}
+.mc-options .mc-choice {
+  flex: 1;
+  min-height: 48px;
+  border-radius: 99px;
+  background: var(--muted);
+  font-size: 14px;
+}
+.mc-options .mc-choice[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+.mc-options button:focus-visible,
+.mc-call button:focus-visible,
+.mc-mini button:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+}
+@media (max-height: 500px) {
+  .mc-call .mc-callbar {
+    padding: 4px 8px;
+  }
+  .mc-call .mc-face {
+    display: none;
+  }
+  .mc-call .mc-ring {
+    margin-bottom: 0;
+  }
+  .mc-call .mc-controls {
+    padding: 6px;
+  }
+  .mc-call .mc-route {
+    bottom: calc(90px + var(--pad));
+  }
+  .mc-call .mc-self {
+    height: min(108px, 32dvh);
+  }
+}

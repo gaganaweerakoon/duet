@@ -1,3 +1,4 @@
+import { useReturnToChat } from "./navigation";
 import { useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -117,7 +118,8 @@ const describe = ({ width, height, blob }: Photo) =>
   bytes(blob.size) + "  ·  " + width + " × " + height;
 
 export function Preview() {
-  const { view, send, patch, home, back, reply, selectReply } = useDuet();
+  const home = useReturnToChat();
+  const { view, send, patch, back, reply, selectReply } = useDuet();
   const item = view.value as Attachment;
   const { name, src, type, file, gif, importSticker } = item;
   const visual = type === "photo" || type === "video";

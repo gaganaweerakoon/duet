@@ -78,13 +78,11 @@ test("rejects empty and corrupt images without sending and keeps animated GIF by
     buffer: Buffer.alloc(0),
   });
   await expect(page.getByRole("alert")).toContainText("empty");
-  await page
-    .getByLabel("Choose attachment")
-    .setInputFiles({
-      name: "bad.png",
-      mimeType: "image/png",
-      buffer: Buffer.from("89504e470d0a1a0a", "hex"),
-    });
+  await page.getByLabel("Choose attachment").setInputFiles({
+    name: "bad.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("89504e470d0a1a0a", "hex"),
+  });
   await expect(page.getByRole("alert")).toContainText("decoded");
   await expect(button(page, "Send attachment")).toHaveCount(0);
   await tap(page, "Choose another");
@@ -98,4 +96,89 @@ test("rejects empty and corrupt images without sending and keeps animated GIF by
       await readFile("public/gifs/heart.gif"),
     ),
   ).toBe(true);
+});
+
+test("EXIF rotation is applied once and transparent PNG stays byte-identical", async ({
+  page,
+}) => {
+  const bay = await readFile("public/images/bay.jpg");
+  // Orientation 6, then trailing padding to exercise the >1 MB path.
+  const exif = Buffer.from(
+    "ffe100224578696600004d4d002a00000008000101120003000000010006000000000000",
+    "hex",
+  );
+  const rotated = Buffer.concat([
+    bay.subarray(0, 2),
+    exif,
+    bay.subarray(2),
+    Buffer.alloc(1_000_000),
+  ]);
+  await upload(page, {
+    name: "Rotated.jpg",
+    mimeType: "image/jpeg",
+    buffer: rotated,
+  });
+  await expect(button(page, /High quality/)).toContainText("638 × 960");
+  await expect(page.getByText(/Lossy JPEG/)).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .getByAltText("Preview")
+        .evaluate((el: HTMLImageElement) => [
+          el.naturalWidth,
+          el.naturalHeight,
+        ]),
+    )
+    .toEqual([638, 960]);
+  await tap(page, "Cancel");
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#006849";
+    ctx.fillRect(0, 0, 80, 80);
+    return canvas.toDataURL().split(",")[1];
+  });
+  const buffer = Buffer.concat([
+    Buffer.from(base64, "base64"),
+    Buffer.alloc(1_000_000),
+  ]);
+  await page
+    .getByLabel("Choose attachment")
+    .setInputFiles({ name: "Alpha.png", mimeType: "image/png", buffer });
+  await expect(page.getByText(/preserve format/)).toBeVisible();
+  await page.getByLabel("Caption").fill("Transparency");
+  await tap(page, "Send attachment");
+  expect((await download(page, "Transparency")).equals(buffer)).toBe(true);
+});
+
+test("oversize input and unsupported formats recover without sending", async ({
+  page,
+}) => {
+  await tap(page, "Attach");
+  await tap(page, "Gallery");
+  const input = page.getByLabel("Choose attachment");
+  await input.evaluate((el: HTMLInputElement) => {
+    const files = new DataTransfer();
+    files.items.add(
+      new File([new Uint8Array(45_000_001)], "large.jpg", {
+        type: "image/jpeg",
+      }),
+    );
+    el.files = files.files;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(page.getByRole("alert")).toContainText("45 MB");
+  await input.setInputFiles({
+    name: "unknown.heic",
+    mimeType: "image/heic",
+    buffer: Buffer.from("unsupported"),
+  });
+  await expect(page.getByRole("alert")).toContainText("Unsupported photo");
+  await tap(page, "Cancel");
+  await tap(page, "dog");
+  await expect(page.getByAltText("Preview")).toBeVisible();
+  await page.goBack();
+  await tap(page, "Close");
+  await tap(page, "Close");
+  await expect(page.locator(".message").last()).toContainText("Let’s go back");
 });
