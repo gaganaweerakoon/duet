@@ -70,7 +70,7 @@ test("reading position survives viewer Back, new replies and keyboard resizing",
   await image.tap();
   await expect(button(p, "Zoom in")).toBeVisible();
   await p.goBack();
-  await expect(p.getByText("1 new messages")).toBeAttached();
+  await expect(p.getByText("1 new message")).toBeAttached();
   expect(Math.abs((await position()) - before)).toBeLessThanOrEqual(1);
   await p.setViewportSize({ width: 390, height: 400 });
   await p.locator("#message").fill("A\nB\nC\nD\nE\nF\nG");
@@ -109,4 +109,48 @@ test("5,000 local messages page without losing the anchor, pin jump or draft", a
   await expect(p.locator("#message")).toHaveValue("Draft in a long thread");
   await button(p, "Send").tap();
   await expect(p.getByText("Draft in a long thread")).toBeInViewport();
+});
+
+test("keyboard actions and edits stay stable during a simulated response", async ({
+  page: p,
+}) => {
+  const field = p.locator("#message");
+  await field.fill("Hi there");
+  await field.press("Control+Enter");
+  const row = p.locator(".message").filter({ hasText: "Hi there" });
+  await row.locator(".bubble").press("Space");
+  await button(p, "React 🥰").press("Enter");
+  await expect(row.locator(".reaction")).toHaveText("🥰");
+  await row.locator(".bubble").press("Enter");
+  await button(p, "Edit").press("Enter");
+  await field.fill("Hello from home");
+  await expect(p.getByText("Hi you ☀️")).toBeVisible({ timeout: 8000 });
+  await expect(field).toHaveValue("Hello from home");
+  await field.press("Control+Enter");
+  await p.reload();
+  const edited = p.locator(".message").filter({ hasText: "Hello from home" });
+  await expect(edited.locator(".reaction")).toHaveText("🥰");
+  await expect(edited.locator(".meta")).toContainText("Edited");
+});
+
+test("hold Send then Back, rapid taps, and a narrow landscape composer", async ({
+  page: p,
+}) => {
+  const field = p.locator("#message");
+  await field.fill("Single send 🌞");
+  await gesture(p, button(p, "Send"), button(p, "Schedule message"));
+  await p.goBack();
+  await expect(field).toHaveValue("Single send 🌞");
+  const row = p.locator(".message").filter({ hasText: "Single send" });
+  await expect(row).toHaveCount(0);
+  const box = (await button(p, "Send").boundingBox())!;
+  for (let i = 0; i < 2; i++)
+    await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(row).toHaveCount(1);
+  await expect(field).toHaveValue("");
+  await p.setViewportSize({ width: 760, height: 360 });
+  await field.fill("One\nTwo\nThree\nFour\nFive");
+  await expect(button(p, "Send")).toBeInViewport();
+  await expect(field).toBeInViewport();
+  await expect(p.locator(".timeline")).toBeInViewport();
 });

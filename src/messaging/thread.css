@@ -6,7 +6,7 @@
 }
 .chat .timeline .message-day:last-child:has(.message:nth-child(5)) {
   gap: 9px;
-  min-height: calc(100cqh - var(--inset));
+  min-height: min(610px, calc(100cqh - var(--inset)));
 }
 .chat .joined {
   margin-top: -5px;
@@ -79,4 +79,61 @@
     background: var(--card);
     border-radius: 99px;
   }
+}
+
+.chat .bubble .attachment-note,
+.chat .bubble .message-action,
+.chat .bubble .once {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  min-height: 44px;
+  line-height: 1.3;
+  max-width: 100%;
+}
+.chat .message-action svg,
+.chat .attachment-note svg {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.chat .bubble .attachment-note,
+.chat .bubble .link-note {
+  background: var(--card);
+  color: var(--muted-foreground);
+  padding: 10px;
+  font-size: 14px;
+  border-radius: 12px;
+}
+.chat .voice:has(.attachment-note) .meta,
+.chat .voice:has(.body-text) .meta,
+.chat .media:has(.body-text a, .body-text button) .meta {
+  position: static;
+  margin: 4px 6px 0 0;
+}
+.chat .media:has(.body-text a, .body-text button) .body-text {
+  max-width: 100%;
+}
+.chat .message .round {
+  width: min(57vw, 216px);
+}
+.chat .video-time {
+  position: absolute;
+  bottom: 8%;
+  left: 50%;
+  translate: -50% 0;
+  background: #08241eed;
+  padding: 4px 12px;
+  border-radius: 99px;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+}
+.chat .bubble:is(.round, .sticker) .quote {
+  background: var(--card);
+}
+.chat .media-tile img,
+.chat .media-tile video {
+  display: block;
+  height: auto;
 }

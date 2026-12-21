@@ -86,7 +86,8 @@ export function summary(m?: Msg) {
           call: "Call",
           text: "Message",
           sticker: "Sticker",
-        }[m.type]
+        }[m.type] ||
+        "Unsupported message"
     : "Message removed";
 }
 export const library = [
@@ -250,30 +251,48 @@ export async function saveBlob(b: Blob) {
     throw Error("Could not save to this browser. Check storage and try again.");
   }
 }
-export function useSrc(src = "") {
-  const [value, setValue] = useState<{ src: string; url: string }>();
+function localUrl(src: string) {
+  if (!src) return;
+  try {
+    const url = new URL(src, location.href);
+    if (
+      url.origin === location.origin &&
+      (url.protocol === location.protocol || url.protocol === "blob:")
+    )
+      return src;
+  } catch {
+    return;
+  }
+}
+
+export function useMediaSource(src = "") {
+  const [value, setValue] = useState<{ src: string; url?: string }>();
+  const stored = src.startsWith("blob-");
   useEffect(() => {
-    if (!src.startsWith("blob-")) return;
+    if (!stored) return;
     let live = true,
       url = "";
     get<Blob>(src)
       .then((b) => {
-        if (b && live) {
-          url = URL.createObjectURL(b);
-          setValue({ src, url });
-        }
+        if (!live) return;
+        if (b instanceof Blob && b.size) url = URL.createObjectURL(b);
+        setValue({ src, url });
       })
-      .catch(() => toast.error("Media unavailable"));
+      .catch(() => {
+        if (live) setValue({ src });
+      });
     return () => {
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [src]);
-  return src.startsWith("blob-")
-    ? value?.src === src
-      ? value.url
-      : undefined
-    : src || undefined;
+  }, [src, stored]);
+  if (!stored) return { url: localUrl(src), loading: false };
+  return value?.src === src
+    ? { url: value.url, loading: false }
+    : { url: undefined, loading: true };
+}
+export function useSrc(src = "") {
+  return useMediaSource(src).url;
 }
 export function Provider({ children }: { children: React.ReactNode }) {
   const [db, setDB] = useState<DB>(initial),

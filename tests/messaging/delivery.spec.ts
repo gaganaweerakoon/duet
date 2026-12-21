@@ -1,7 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-
-const button = (p: Page, name: string | RegExp) =>
-  p.getByRole("button", { name, exact: typeof name === "string" });
+import { button, seed } from "./helpers";
 
 async function offline(p: Page) {
   await button(p, "Menu").tap();
@@ -95,4 +93,37 @@ test("reset cancels pending replies, queued messages and schedules", async ({
     p.locator(".message").filter({ hasText: /Stale|Unsent|Hi you/i }),
   ).toHaveCount(0);
   await expect(button(p, /Tap to reconnect/)).toHaveCount(0);
+});
+
+test("in-app deadline, offline deferral, and duplicate schedule IDs reconcile once", async ({
+  page: p,
+}) => {
+  const now = await p.evaluate(() => Date.now());
+  const future = {
+    id: "future",
+    at: now,
+    text: "Deferred",
+    type: "text" as const,
+    own: true,
+    scheduled: now + 120_000,
+  };
+  const soon = {
+    ...future,
+    id: "soon",
+    scheduled: now + 60_000,
+    text: "On time",
+  };
+  await seed(p, { autorespond: false, schedule: [future, soon, soon] });
+  await p.clock.fastForward(65_000);
+  await expect(p.locator("#soon")).toHaveCount(1);
+  await expect(p.locator("#future")).toHaveCount(0);
+  await offline(p);
+  await p.clock.fastForward(65_000);
+  await p.reload();
+  await expect(p.locator("#future")).toHaveCount(0);
+  await button(p, /Tap to reconnect/).tap();
+  await expect(p.locator("#future")).toHaveCount(1);
+  await p.reload();
+  await expect(p.locator("#soon")).toHaveCount(1);
+  await expect(p.locator("#future")).toHaveCount(1);
 });

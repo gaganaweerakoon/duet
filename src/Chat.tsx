@@ -24,21 +24,18 @@ import {
   Reply,
   X,
   ArrowDown,
-  FileText,
-  ArrowUpRight,
-  Headphones,
-  Play,
-  CircleDot,
   WifiOff,
   Radio,
   Ellipsis,
 } from "lucide-react";
-import { IconButton, Face, Wave } from "./common";
+import { IconButton, Face } from "./common";
 import { Textarea } from "./components/ui/textarea";
 import { cn } from "./lib/utils";
-import { useDuet, useSrc, summary, time, type Msg, picture } from "./model";
+import { useDuet, summary, time, type Msg, picture } from "./model";
 
 import "./messaging/thread.css";
+import { Content, LinkCard } from "./messaging/Content";
+export { LinkCard };
 import { useTimeline } from "./messaging/useTimeline";
 import { usePress } from "./messaging/usePress";
 
@@ -68,48 +65,6 @@ function Meta({ m }: { m: Msg }) {
     </span>
   );
 }
-export function LinkCard({ url }: { url: string }) {
-  const [ready, show] = useState(url.startsWith("https://unsplash.com"));
-  let u;
-  try {
-    u = new URL(url);
-  } catch {
-    return null;
-  }
-  return (
-    <div className="mt-2 overflow-hidden bg-card/65 rounded-[11px]">
-      {ready ? (
-        <a
-          href={u.href}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="block"
-        >
-          {u.hostname === "unsplash.com" && (
-            <img
-              alt=""
-              src={picture("forest")}
-              className="w-full h-28 object-cover"
-            />
-          )}
-          <span className="p-2 flex gap-2 items-center font-semibold text-sm">
-            {u.hostname === "unsplash.com"
-              ? "Unsplash · Beautiful free images"
-              : u.hostname}
-            <ArrowUpRight size={16} />
-          </span>
-        </a>
-      ) : (
-        <button
-          onClick={() => show(true)}
-          className="p-2 text-sm font-medium text-primary"
-        >
-          Preview {u.hostname}
-        </button>
-      )}
-    </div>
-  );
-}
 function group(a?: Msg, b?: Msg) {
   return (
     !!a &&
@@ -137,8 +92,9 @@ const Bubble = memo(function Bubble({
   joined: boolean;
   follows: boolean;
 }) {
-  const src = useSrc(m.src),
-    url = m.text.match(/https?:\/\/[^\s]+/i)?.[0];
+  const url = m.text
+    ?.match(/\bhttps?:\/\/[^\s<>"]+/i)?.[0]
+    .replace(/[.,!?;:]+$/, "");
   const open = () => model.current.go("actions", m.id);
   const { handlers, offset: swipe } = usePress(open, {
     swipe: () => {
@@ -178,8 +134,8 @@ const Bubble = memo(function Bubble({
           "bubble",
           m.own ? "own" : "theirs",
           multimedia && !m.once && "media",
-          m.type === "sticker" && "sticker",
-          m.type === "round" && "round",
+          !m.once && m.type === "sticker" && "sticker",
+          !m.once && m.type === "round" && "round",
           m.type === "audio" && "voice",
         )}
         style={{ transform: swipe ? "translateX(" + swipe + "px)" : undefined }}
@@ -204,65 +160,7 @@ const Bubble = memo(function Bubble({
             <span>{summary(reply)}</span>
           </button>
         )}
-        {m.once ? (
-          <button
-            className="flex items-center gap-2 font-medium py-1"
-            disabled={m.opened}
-            onClick={() => {
-              if (!m.opened) {
-                model.current.edit(m.id, { opened: true, src: undefined });
-                model.current.go("viewer", m);
-              }
-            }}
-          >
-            <CircleDot size={21} /> {m.opened ? "Opened" : "View once"}
-          </button>
-        ) : multimedia ? (
-          m.type === "sticker" && !src ? (
-            <span className="emoji">{m.text}</span>
-          ) : (
-            <button
-              className="media-tile"
-              aria-label={"Open " + summary(m)}
-              onClick={() => model.current.go("viewer", m)}
-            >
-              {["video", "round"].includes(m.type) ? (
-                <>
-                  <video muted playsInline src={src} />
-                  <Play fill="white" className="play-overlay" />
-                </>
-              ) : (
-                <img
-                  draggable="false"
-                  src={src}
-                  alt={m.text || "Shared image"}
-                />
-              )}
-            </button>
-          )
-        ) : m.type === "audio" ? (
-          <Wave src={src || ""} duration={m.duration} />
-        ) : m.type === "file" ? (
-          <a download={m.name} href={src} className="flex gap-2 py-1">
-            <FileText className="shrink-0 text-primary" />
-            {m.name}
-          </a>
-        ) : m.type === "call" || m.type === "song" ? (
-          <button
-            className="flex gap-2 py-1 items-center"
-            onClick={() =>
-              model.current.go(
-                m.type === "call" ? "call" : "listen",
-                m.type === "call"
-                  ? { video: m.text.includes("Video") }
-                  : m.text,
-              )
-            }
-          >
-            {m.type === "song" ? <Headphones /> : <Phone size={18} />}
-            {m.text}
-          </button>
-        ) : null}
+        <Content m={m} model={model} key={m.src} />
         {m.text && !["call", "song", "sticker"].includes(m.type) && !m.once && (
           <div className="body-text">
             {m.text}
@@ -283,7 +181,7 @@ const Bubble = memo(function Bubble({
       <button
         className={cn(
           "action-peek",
-          multimedia && "media-actions",
+          m.type !== "text" && "media-actions",
           m.own && "order-first",
         )}
         onClick={open}
@@ -485,7 +383,9 @@ export function Chat({ mini }: { mini: boolean }) {
           {far && (
             <div className="absolute right-4 -top-14 flex items-center">
               <span role="status" className="sr-only">
-                {unread > 0 ? unread + " new messages" : ""}
+                {unread > 0
+                  ? unread + (unread === 1 ? " new message" : " new messages")
+                  : ""}
               </span>
               <IconButton
                 label="Latest message"
