@@ -17,6 +17,7 @@ import { Attach, Gallery, Preview, Record, Viewer } from "./Media";
 import { Us, MusicRoom, Notes, Drawing, Mood, Affection } from "./Us";
 import { Call, Calls } from "./Calls";
 import { useBubblePan, useOverlayFocus, useViewport } from "./ui/navigation";
+import { InstallProvider } from "./ui/Install";
 import "./index.css";
 const views: Record<string, React.ComponentType> = {
   menu: Menu,
@@ -111,7 +112,9 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  <Provider>
-    <App />
-  </Provider>,
+  <InstallProvider>
+    <Provider>
+      <App />
+    </Provider>
+  </InstallProvider>,
 );

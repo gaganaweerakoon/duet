@@ -1,3 +1,4 @@
+import { InstallOption } from "./ui/Install";
 import { Appearance } from "./ui/Appearance";
 import { Storage, DevicePreview } from "./ui/Device";
 import "./ui/settings.css";
@@ -155,6 +156,7 @@ export function SettingsPanel() {
             onClick={() => go("transfer")}
           />
         </div>
+        <InstallOption />
         <h3>Prototype</h3>
         <div className="contents">
           <Row icon={MessageCircle} title="Simulated replies">

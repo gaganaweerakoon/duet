@@ -1,3 +1,4 @@
+import { useRef, useState, useEffect } from "react";
 import { Check, CheckCheck, Image, Moon, MoonStar, Sun } from "lucide-react";
 import { Page, Row } from "../common";
 import { picture, useDuet } from "../model";
@@ -15,29 +16,68 @@ const colors = [
 ];
 const walls = ["Plain", "sea", "forest", "flower", "sun", "coast"];
 
-function Preview() {
+// WCAG relative luminance for the opaque sRGB foregrounds and bubbles.
+function luminance(color: string) {
+  const channels = color.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+  if (!channels) return NaN;
+  const [r, g, b] = channels.slice(1).map((channel) => {
+    const v = Number(channel) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return r * 0.2126 + g * 0.7152 + b * 0.0722;
+}
+
+function Preview({ showContrast }: { showContrast: boolean }) {
   const { db } = useDuet();
+  const preview = useRef<HTMLDivElement>(null);
+  const [minimum, setMinimum] = useState<number>();
+  useEffect(() => {
+    if (!showContrast || !preview.current) return;
+    const ratios = Array.from(preview.current.children).flatMap((bubble) => {
+      const bg = luminance(getComputedStyle(bubble).backgroundColor);
+      return [bubble, bubble.querySelector(".meta")!].map((text) => {
+        const fg = luminance(getComputedStyle(text).color);
+        return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+      });
+    });
+    const value = Math.min(...ratios);
+    setMinimum(Number.isFinite(value) ? value : undefined);
+  }, [showContrast, db.mode, db.accent]);
   return (
-    <div
-      className="chat-preview"
-      role="group"
-      aria-label="Live chat preview"
-      style={
-        db.wall === "Plain"
-          ? undefined
-          : { backgroundImage: "url(" + picture(db.wall) + ")" }
-      }
-    >
-      <div className="preview-bubble theirs">
-        Remember this beach?
-        <span className="meta">9:36</span>
+    <div>
+      <div
+        ref={preview}
+        className="chat-preview"
+        role="group"
+        aria-label="Live chat preview"
+        style={
+          db.wall === "Plain"
+            ? undefined
+            : { backgroundImage: "url(" + picture(db.wall) + ")" }
+        }
+      >
+        <div className="preview-bubble theirs">
+          Remember this beach?
+          <span className="meta">9:36</span>
+        </div>
+        <div className="preview-bubble own self-end">
+          Let’s go back this weekend.
+          <span className="meta">
+            9:40 <CheckCheck size={16} className="text-primary" />
+          </span>
+        </div>
       </div>
-      <div className="preview-bubble own self-end">
-        Let’s go back this weekend.
-        <span className="meta">
-          9:40 <CheckCheck size={16} className="text-primary" />
-        </span>
-      </div>
+      {showContrast && (
+        <p className="caption mt-2" role="status">
+          <span className="capitalize font-medium text-foreground">
+            {db.wall}
+          </span>
+          {minimum && <> · {minimum.toFixed(1)}:1 minimum text contrast</>}
+          <span className="block">
+            Solid bubbles keep messages and times readable on every background.
+          </span>
+        </p>
+      )}
     </div>
   );
 }
@@ -48,7 +88,7 @@ export function Appearance() {
   return (
     <Page title={wallpaper ? "Wallpaper" : "Appearance"}>
       <div className="stack appearance">
-        <Preview />
+        <Preview showContrast={wallpaper} />
         {wallpaper ? (
           <>
             <h3>Chat background</h3>

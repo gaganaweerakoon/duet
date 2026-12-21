@@ -42,6 +42,10 @@ test("edit, change appearance, reload, find, schedule, cancel and reset", async 
   await tap("Ocean");
   await tap(/Choose wallpaper/);
   await tap(/sea/i);
+  await expect(page.locator(".appearance [role=status]")).toContainText(
+    /sea · \d+\.\d:1 minimum text contrast/,
+  );
+  await capture("wallpaper-dark");
   await page.goBack();
   await expect(
     page.getByRole("group", { name: "Live chat preview" }),
