@@ -1,4 +1,4 @@
-import { useReturnToChat } from "./navigation";
+import { useFinishMedia } from "./navigation";
 import { useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -118,7 +118,7 @@ const describe = ({ width, height, blob }: Photo) =>
   bytes(blob.size) + "  ·  " + width + " × " + height;
 
 export function Preview() {
-  const home = useReturnToChat();
+  const finishMedia = useFinishMedia();
   const { view, send, patch, back, reply, selectReply } = useDuet();
   const item = view.value as Attachment;
   const { name, src, type, file, gif, importSticker } = item;
@@ -186,7 +186,7 @@ export function Preview() {
           patch((d) => ({ stickers: [key, ...d.stickers] }));
         if (addOnly) {
           toast("Added to your stickers");
-          back();
+          finishMedia("stickers");
           return;
         }
         send({
@@ -205,7 +205,7 @@ export function Preview() {
           reply: reply || undefined,
         });
         selectReply("");
-        home();
+        finishMedia("chat");
       };
     });
   }

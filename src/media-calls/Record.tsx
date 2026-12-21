@@ -1,5 +1,5 @@
 import { Level } from "./Level";
-import { useReturnToChat } from "./navigation";
+import { useFinishMedia } from "./navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   LockKeyhole,
@@ -30,7 +30,7 @@ function release(stream: MediaStream | null) {
 }
 
 export function Record() {
-  const home = useReturnToChat();
+  const finishMedia = useFinishMedia();
   const { view, send, back, reply, selectReply } = useDuet();
   const [round, setRound] = useState(!!view.value);
   const [stage, change] = useState<Stage>("idle");
@@ -218,7 +218,7 @@ export function Record() {
           reply: reply || undefined,
         });
         selectReply("");
-        home();
+        finishMedia("chat");
       };
     });
   }

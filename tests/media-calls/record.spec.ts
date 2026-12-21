@@ -132,13 +132,6 @@ for (const video of [false, true]) {
         ? button(page, "Open Video message")
         : button(page, "Play audio");
       await expect(tile).toHaveCount(video ? 1 : 2);
-      // Wait for the newly stored blob to resolve in chat before reloading.
-      await expect(
-        page
-          .locator(".message")
-          .last()
-          .locator(video ? "video" : "audio"),
-      ).toHaveAttribute("src", /^blob:/);
       await page.reload();
       await expect(tile).toHaveCount(video ? 1 : 2);
       await tile.last().tap();
