@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { useState, useEffect } from "react";
 import { Toaster } from "sonner";
 import { Provider, useDuet } from "./model";
+import { Live } from "./live/Live";
 import { Chat } from "./Chat";
 import {
   Profile,
@@ -21,6 +22,7 @@ import { InstallProvider } from "./ui/Install";
 import "./index.css";
 const views: Record<string, React.ComponentType> = {
   menu: Menu,
+  live: Live,
   search: SearchPanel,
   settings: SettingsPanel,
   profile: Profile,

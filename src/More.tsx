@@ -17,6 +17,7 @@ import {
   Smartphone,
   PhoneIncoming,
   PhoneCall,
+  Radio,
   RotateCcw,
   WifiOff,
   MessageCircle,
@@ -30,6 +31,7 @@ export function Menu() {
   const open = (s: string) => go(s, undefined, true);
   return (
     <Drawer title="Duet">
+      <Row title="Live chat" icon={Radio} onClick={() => open("live")} />
       <Row title="Search chat" icon={Search} onClick={() => open("search")} />
       <Row title="Shared media" icon={Image} onClick={() => open("gallery")} />
       <Row
@@ -54,8 +56,8 @@ export function Menu() {
           Prototype
         </div>
         <p className="text-sm text-muted-foreground mt-2">
-          You’re chatting with a simulated partner. Messages and files stay in
-          this browser. Use sample data only.
+          This sample chat stays in your browser. Open Live chat to connect two
+          devices.
         </p>
         <div className="flex justify-between mt-4 text-sm items-center">
           Simulate offline

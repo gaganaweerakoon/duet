@@ -48,7 +48,7 @@ test("replace a pin deliberately, cancel once, and remove it with the message", 
   await page.getByText(first, { exact: true }).tap();
   await tap("Pin");
   await expect(
-    page.getByRole("button", { name: first, exact: true }),
+    page.getByRole("button", { name: "Pinned message: " + first, exact: true }),
   ).toBeVisible();
   await page.getByText(second, { exact: true }).tap();
   await tap("Pin");
@@ -56,13 +56,16 @@ test("replace a pin deliberately, cancel once, and remove it with the message", 
   await tap("Cancel");
   await tap("Close");
   await expect(
-    page.getByRole("button", { name: first, exact: true }),
+    page.getByRole("button", { name: "Pinned message: " + first, exact: true }),
   ).toBeVisible();
   await page.getByText(second, { exact: true }).tap();
   await tap("Pin");
   await tap("Replace pin");
   await expect(
-    page.getByRole("button", { name: second, exact: true }),
+    page.getByRole("button", {
+      name: "Pinned message: " + second,
+      exact: true,
+    }),
   ).toBeVisible();
   await page
     .locator(".message")
