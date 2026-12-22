@@ -4,7 +4,11 @@ import { Button } from "@/components/ui/button";
 import { clock } from "../../../model";
 import { LIMIT } from "./wire";
 
-type Take = { stream: MediaStream; recorder: MediaRecorder };
+type Take = {
+  stream: MediaStream;
+  recorder: MediaRecorder;
+  events: AbortController;
+};
 function release(stream: MediaStream) {
   stream.getTracks().forEach((t) => t.stop());
 }
@@ -33,6 +37,7 @@ export function Voice({
     const active = take.current;
     take.current = null;
     if (active) {
+      active.events.abort();
       const r = active.recorder;
       r.onstop = r.onerror = r.ondataavailable = null;
       release(active.stream);
@@ -81,7 +86,8 @@ export function Voice({
         return;
       }
       const recorder = new MediaRecorder(stream);
-      take.current = { stream, recorder };
+      const events = new AbortController();
+      take.current = { stream, recorder, events };
       const parts: Blob[] = [];
       let size = 0;
       recorder.ondataavailable = (e) => {
@@ -112,7 +118,7 @@ export function Voice({
           () => {
             if (ticket === sequence.current) finish();
           },
-          { once: true },
+          { once: true, signal: events.signal },
         ),
       );
       recorder.start(500);

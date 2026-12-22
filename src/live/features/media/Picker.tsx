@@ -1,3 +1,4 @@
+import { previewable } from "./raster";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Paperclip, Sticker } from "lucide-react";
@@ -21,6 +22,13 @@ async function prepare(
   if (choice === "sticker" && (!format || format === "jpeg"))
     throw Error("Choose a PNG, GIF or WebP sticker.");
   if (format) {
+    const mime = "image/" + format;
+    if (!(await previewable(file, mime))) {
+      if (choice === "sticker")
+        throw Error("Choose a smaller, supported sticker.");
+      return { file, kind: "document" };
+    }
+    signal.throwIfAborted();
     const image = new Image();
     const url = URL.createObjectURL(file);
     try {
@@ -72,7 +80,10 @@ export function PreviewFile({
     );
   return (
     <>
-      {failed ? (
+      {failed ||
+      (download &&
+        kind !== "document" &&
+        file.type === "application/octet-stream") ? (
         <p className="caption">Preview unavailable in this browser.</p>
       ) : kind === "photo" || kind === "sticker" ? (
         <img
@@ -270,6 +281,11 @@ export function Picker({
   return (
     <div className="grid gap-3">
       <Details content={content} />
+      {kind === "document" && (
+        <p className="caption">
+          Download only. Open files only from someone you trust.
+        </p>
+      )}
       <PreviewFile key={String(high)} content={content} file={selected} />
       {photos && (
         <>

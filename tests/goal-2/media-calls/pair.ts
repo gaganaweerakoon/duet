@@ -31,7 +31,7 @@ declare global {
     binaryFrames: number;
     largest: number;
     maxBuffered: number;
-    mode?: "corrupt" | "stall" | "dropReceipt" | "duplicate";
+    mode?: "corrupt" | "dropReceipt" | "duplicate";
     captures: MediaStream[];
     grant?: () => void;
     deny?: boolean;
@@ -39,7 +39,7 @@ declare global {
   }
 }
 
-async function enter(p: Page, legacy: boolean) {
+export async function enter(p: Page, legacy = false) {
   p.setDefaultTimeout(15000);
   await p.addInitScript((legacy) => {
     window.captures = [];
@@ -60,7 +60,7 @@ async function enter(p: Page, legacy: boolean) {
           const send = channel.send.bind(channel);
           channel.send = ((data: string | ArrayBuffer) => {
             if (typeof data === "string") {
-              const m = JSON.parse(data);
+              const m = window.mode ? JSON.parse(data) : {};
               if (window.mode === "dropReceipt" && m.type === "verified")
                 return;
               if (window.mode === "duplicate" && m.type === "offer") send(data);
@@ -69,7 +69,6 @@ async function enter(p: Page, legacy: boolean) {
             }
             window.binaryFrames++;
             window.largest = Math.max(window.largest, data.byteLength);
-            if (window.mode === "stall") return;
             if (window.mode === "corrupt" && window.binaryFrames === 1)
               new Uint8Array(data)[data.byteLength - 1] ^= 1;
             send(data);
@@ -127,6 +126,9 @@ async function enter(p: Page, legacy: boolean) {
 
 export async function pair(a: Page, b: Page, legacy = false) {
   await Promise.all([enter(a, false), enter(b, legacy)]);
+  await connect(a, b, legacy);
+}
+export async function connect(a: Page, b: Page, legacy = false) {
   await click(a, "Create invite");
   await click(b, "Join with code");
   await b
@@ -181,13 +183,15 @@ export async function clear(from: Page, to: Page) {
   await click(from, "Clear sent");
   await click(to, "Clear received");
 }
-export async function sendText(from: Page, to: Page) {
-  await from
-    .getByLabel("Live message", { exact: true })
-    .fill("Text during transfer");
+export async function sendText(
+  from: Page,
+  to: Page,
+  message = "Text during transfer",
+) {
+  await from.getByLabel("Live message", { exact: true }).fill(message);
   await click(from, "Send live message");
   await expect(
-    to.getByRole("log").getByText("Text during transfer"),
+    to.getByRole("log").getByText(message, { exact: true }),
   ).toHaveCount(1);
   await expect(from.getByRole("log").getByText(/Delivered/)).toBeVisible();
 }

@@ -76,10 +76,10 @@ export class Peer {
     ordered: true,
   });
   readonly quality = new CallQuality();
-  readonly transfers = new Exchange(
-    this.pc,
-    () => this.quality.snapshot().active,
-  );
+  readonly transfers = new Exchange(this.pc, () => {
+    const call = this.quality.snapshot();
+    return !call.active ? 0 : call.constrained ? 400 : 100;
+  });
   readonly remote = new MediaStream();
   private key = crypto.randomUUID() as string;
   private closed = false;

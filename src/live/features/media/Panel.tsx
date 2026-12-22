@@ -49,7 +49,10 @@ function Progress({
       className="grid gap-2 bg-muted rounded-2xl p-3 min-w-0"
       aria-label={incoming ? "Receiving file" : "Sending file"}
     >
-      <p className="font-medium text-sm" role="status">
+      <p
+        className="font-medium text-sm"
+        role={item.phase === "moving" ? undefined : "status"}
+      >
         {status(item, incoming)}
       </p>
       <Details content={item.meta} />
@@ -168,7 +171,14 @@ export default function Panel({ peer }: { peer: Peer }) {
             Files
           </span>
           <span className="min-w-0 text-right text-xs text-muted-foreground">
-            <span className="block truncate" aria-live="polite">
+            <span
+              className="block truncate"
+              aria-live={
+                incoming?.phase === "moving" || outgoing?.phase === "moving"
+                  ? "off"
+                  : "polite"
+              }
+            >
               {headline ||
                 (blocked ? "File support · Details" : "Share with partner")}
             </span>
@@ -194,8 +204,8 @@ export default function Panel({ peer }: { peer: Peer }) {
           />
         </header>
         <SheetDescription className="caption">
-          This session only. Closing this sheet keeps transfers running. Leaving
-          Live chat clears them.
+          Transfers continue with this sheet closed. Leaving Live chat clears
+          files from the session.
         </SheetDescription>
         {call.video && (
           <p className="caption">

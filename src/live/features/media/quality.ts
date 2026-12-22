@@ -11,6 +11,7 @@ type State = {
   video?: boolean;
   stats?: string;
   adaptive?: boolean;
+  constrained?: boolean;
 };
 type Sample = { timestamp: number; bytesSent: number; ssrc: number };
 export class CallQuality {
@@ -50,9 +51,18 @@ export class CallQuality {
     let previous: Sample | undefined,
       level = levels.length - 1,
       healthy = 0,
+      missing = 0,
       weak = 0;
     let adjustable = typeof sender.setParameters === "function";
     let applied = false;
+    const unavailable = () => {
+      if (current())
+        this.set({
+          active: true,
+          video: true,
+          stats: track?.enabled ? "Sender stats unavailable" : "Camera off",
+        });
+    };
     const sample = async () => {
       if (!current()) return;
       try {
@@ -60,7 +70,8 @@ export class CallQuality {
         if (!current()) return;
         const reports = Array.from(stats.values());
         const out = reports.find(
-          (r) => r.type === "outbound-rtp" && r.kind === "video",
+          (r) =>
+            r.type === "outbound-rtp" && (r.kind ?? r.mediaType) === "video",
         );
         const remote =
           out &&
@@ -75,11 +86,14 @@ export class CallQuality {
         )?.availableOutgoingBitrate;
         if (
           out &&
+          Number.isFinite(out.bytesSent) &&
+          Number.isFinite(out.timestamp) &&
           previous &&
           previous.ssrc === out.ssrc &&
           out.timestamp > previous.timestamp &&
           out.bytesSent >= previous.bytesSent
         ) {
+          missing = 0;
           const kbps = Math.round(
             (8 * (out.bytesSent - previous.bytesSent)) /
               (out.timestamp - previous.timestamp),
@@ -99,7 +113,12 @@ export class CallQuality {
           healthy = !constrained && kbps > 0 ? healthy + 1 : 0;
           let next = level;
           if (weak >= 2) next = Math.max(0, level - 1);
-          if (healthy >= 6) next = Math.min(levels.length - 1, level + 1);
+          if (
+            healthy >= 6 &&
+            level + 1 < levels.length &&
+            (!budget || budget > levels[level + 1].maxBitrate + 128000)
+          )
+            next = level + 1;
           if (adjustable && (!applied || next !== level)) {
             try {
               const params = sender.getParameters();
@@ -120,16 +139,13 @@ export class CallQuality {
               video: true,
               stats: track?.enabled ? size + kbps + " kb/s" : "Camera off",
               adaptive: adjustable && applied,
+              constrained: constrained || level < levels.length - 1,
             });
-        }
+        } else if (++missing >= 3) unavailable();
         previous = out;
       } catch {
-        if (current())
-          this.set({
-            active: true,
-            video: true,
-            stats: "Sender stats unavailable",
-          });
+        previous = undefined;
+        unavailable();
       } finally {
         if (current()) this.timer = window.setTimeout(sample, 1200);
       }

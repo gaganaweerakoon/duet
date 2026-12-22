@@ -195,7 +195,7 @@ test("concurrent clip and sticker, imported audio and download-only active docum
   ).toBe("application/octet-stream");
   expect((await download(b)).equals(doc)).toBe(true);
 });
-test("High preserves small and transparent source bytes", async ({
+test("High preserves animated, small and transparent source bytes", async ({
   page: a,
   other: b,
 }) => {
@@ -215,7 +215,19 @@ test("High preserves small and transparent source bytes", async ({
   });
   const alpha = Buffer.from(png, "base64");
   expect(alpha.length).toBeGreaterThan(1000000);
+  // Add a valid GIF comment so preserving an animation is exercised above
+  // the encoder threshold, independently of its already-small shortcut.
+  const gif = await readFile("public/gifs/heart.gif");
+  const block = Buffer.alloc(256, 65);
+  block[0] = 255;
+  const animated = Buffer.concat([
+    gif.subarray(0, -1),
+    Buffer.from([0x21, 0xfe]),
+    ...Array(4096).fill(block),
+    Buffer.from([0, 0x3b]),
+  ]);
   for (const original of [
+    { name: "heart.gif", mimeType: "image/gif", buffer: animated },
     { name: "glass.png", mimeType: "image/png", buffer: alpha },
     {
       name: "bay.jpg",

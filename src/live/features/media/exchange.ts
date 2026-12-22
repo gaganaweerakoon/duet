@@ -1,3 +1,4 @@
+import { previewable } from "./raster";
 import {
   CHUNK,
   HEADER,
@@ -64,7 +65,7 @@ export class Exchange {
   private sentHello = false;
   constructor(
     pc: RTCPeerConnection,
-    private inCall: () => boolean,
+    private callDelay: () => number,
   ) {
     try {
       const dc = (this.channel = pc.createDataChannel("duet-media-v1", {
@@ -331,6 +332,8 @@ export class Exchange {
     const { incoming, outgoing } = this.state;
     if (outgoing && matches(outgoing, key)) {
       if (m.type === "accept" && outgoing.phase === "pending") {
+        // A fresh acceptance supersedes any earlier, unacknowledged finish.
+        this.sentFinish = false;
         this.update({ outgoing: { ...outgoing, phase: "moving" } });
         this.deadline("outgoing");
         this.pump();
@@ -361,8 +364,8 @@ export class Exchange {
       data = this.output;
     if (!item || item.phase !== "moving" || !dc || !data) return;
     // Leave SCTP capacity and event-loop turns for text. A live call limits
-    // bursts to a single frame per 70 ms even on an empty send buffer.
-    const call = this.inCall(),
+    // bursts to one frame, with a longer pause under congestion.
+    const call = this.callDelay(),
       budget = call ? CHUNK + HEADER : 96 * 1024;
     let pos = item.bytes;
     for (let i = 0; i < (call ? 1 : 4) && pos < data.length; i++) {
@@ -383,7 +386,7 @@ export class Exchange {
     }
     this.timers.pump = window.setTimeout(
       this.pump,
-      call ? 70 : pos === item.bytes ? 24 : 10,
+      call || (pos === item.bytes ? 24 : 10),
     );
   };
   private corrupt(item: Transfer) {
@@ -431,12 +434,19 @@ export class Exchange {
         this.corrupt(item);
         return;
       }
-      const file = new Blob([input.buffer], {
+      let file = new Blob([input.buffer], {
         type:
           item.meta.kind === "document"
             ? "application/octet-stream"
             : item.meta.mime,
       });
+      if (
+        (item.meta.kind === "photo" || item.meta.kind === "sticker") &&
+        !(await previewable(file, item.meta.mime))
+      ) {
+        file = file.slice(0, file.size, "application/octet-stream");
+      }
+      if (this.state.incoming !== checking) return;
       this.ledger.get(item.id)!.verified = true;
       this.stop("incoming");
       this.update({ incoming: { ...checking, phase: "done", file } });
