@@ -4,7 +4,7 @@ import { database } from "../../../server/local.mjs";
 import { relay } from "../../../server/relay.mjs";
 const secret = () => randomBytes(32).toString("base64url");
 const envelope = () => randomBytes(56).toString("base64");
-function service() {
+function service(env = {}) {
   const db = database();
   const a = secret(),
     b = secret(),
@@ -32,6 +32,7 @@ function service() {
       }),
       db,
       now,
+      env,
     );
     return { code: response.status, ...(await response.json()) };
   }
@@ -173,6 +174,36 @@ test("file refusal, incomplete uploads, quota, read access and deletion", async 
     tick(31 * 60 * 1000);
     await post("sync", a, { after: 0 });
     expect((await post("begin", a, data)).code).toBe(200);
+  } finally {
+    db.sql.close();
+  }
+});
+
+test("call access requires a paired device and returns only expiring TURN credentials", async () => {
+  const shared = secret();
+  const { a, b, c, create, join, post, db } = service({
+    DUET_TURN_URLS: "turns:relay.invalid:5349?transport=tcp",
+    DUET_TURN_SECRET: shared,
+  });
+  try {
+    await create();
+    expect((await post("ice", a)).code).toBe(409);
+    await join();
+    expect((await post("ice", c)).code).toBe(401);
+    const result = await post("ice", b);
+    expect(result.servers.length).toBe(2);
+    const entry = result.servers[1];
+    expect(Number(entry.username.split(":")[0])).toBe(
+      Math.floor(result.now / 1000) + 600,
+    );
+    expect(JSON.stringify(result).includes(shared)).toBe(false);
+    const { createHmac } = await import("node:crypto");
+    expect(
+      entry.credential ===
+        createHmac("sha1", shared).update(entry.username).digest("base64"),
+    ).toBe(true);
+    await post("unpair", a);
+    expect((await post("ice", b)).code).toBe(401);
   } finally {
     db.sql.close();
   }

@@ -60,7 +60,8 @@ await writeFile(
 
 async function serve(request, env) {
   const path = new URL(request.url).pathname;
-  if (path.startsWith("/api/v3/")) return relay(request, env.DB);
+  if (path.startsWith("/api/v3/"))
+    return relay(request, env.DB, Date.now(), env);
   const asset = assets[path === "/" ? "/index.html" : path];
   if (!asset) return new Response(null, { status: 404 });
   if (!["GET", "HEAD"].includes(request.method))
