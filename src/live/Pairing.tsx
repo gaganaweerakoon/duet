@@ -32,17 +32,17 @@ export function Pairing(props: PairingProps) {
     connect,
     restart,
   } = props;
-  const [quick, choose] = useState<"create" | "join">();
-  function stop(reason = "") {
-    choose(undefined);
+  const [mode, choose] = useState<"create" | "join" | "manual">();
+  function stop(reason = "", manual = false) {
+    choose(manual ? "manual" : undefined);
     restart();
     warn(reason);
   }
-  if (quick && phase !== "ended")
+  if (mode && mode !== "manual" && phase !== "ended")
     return (
       <div className="scroll-pane">
         <div className="stack">
-          <QuickPairing {...props} mode={quick} stop={stop} />
+          <QuickPairing {...props} mode={mode} stop={stop} />
         </div>
       </div>
     );
@@ -51,46 +51,56 @@ export function Pairing(props: PairingProps) {
       <div className="stack">
         {phase === "start" && (
           <>
-            <h2>Connect on Wi-Fi</h2>
-            <p>
-              Open Live chat on the same trusted Wi-Fi. A quick invite needs one
-              private code. Both pages must use the same Duet server.
-            </p>
-            <p className="caption">
-              The server briefly handles network details. Messages and calls go
-              directly between devices. There’s no account verification or
-              backup. Leaving clears this session.
-            </p>
             {error && (
               <p role="alert" className="text-destructive">
                 {error}
               </p>
             )}
-            <Button
-              disabled={busy}
-              onClick={() => {
-                warn("");
-                choose("create");
-                void connect("invite");
-              }}
-            >
-              Create quick invite
-            </Button>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                warn("");
-                choose("join");
-              }}
-            >
-              Join quick invite
-            </Button>
-            <h3>Manual pairing</h3>
+            {mode !== "manual" && (
+              <>
+                <h2>Connect on Wi-Fi</h2>
+                <p>
+                  Open Live chat on the same trusted Wi-Fi. A quick invite needs
+                  one private code. Both pages must use the same Duet server.
+                </p>
+                <p className="caption">
+                  The server briefly handles network details. Messages and calls
+                  go directly between devices. There’s no account verification
+                  or backup. Leaving clears this session.
+                </p>
+
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    warn("");
+                    choose("create");
+                    void connect("invite");
+                  }}
+                >
+                  Create quick invite
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    warn("");
+                    choose("join");
+                  }}
+                >
+                  Join quick invite
+                </Button>
+              </>
+            )}
+            {mode === "manual" ? (
+              <h2>Manual pairing</h2>
+            ) : (
+              <h3>Manual pairing</h3>
+            )}
             <p className="caption">
               Without the service, exchange an invite and an answer yourself.
               Both codes contain network details. Share privately.
             </p>
+
             <Button disabled={busy} onClick={() => connect("invite")}>
               Create invite
             </Button>
@@ -104,6 +114,15 @@ export function Pairing(props: PairingProps) {
             >
               Join with code
             </Button>
+            {mode === "manual" && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => stop()}
+              >
+                Back to pairing options
+              </Button>
+            )}
           </>
         )}
         {out && (

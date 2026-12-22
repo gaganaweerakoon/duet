@@ -7,7 +7,7 @@ import { ShareCode } from "./ShareCode";
 
 type Props = PairingProps & {
   mode: "create" | "join";
-  stop: (reason?: string) => void;
+  stop: (reason?: string, manual?: boolean) => void;
 };
 
 export function QuickPairing(props: Props) {
@@ -173,7 +173,7 @@ export function QuickPairing(props: Props) {
       <Button variant="secondary" onClick={() => stop()}>
         Cancel pairing
       </Button>
-      <Button variant="outline" onClick={() => stop()}>
+      <Button variant="outline" onClick={() => stop("", true)}>
         Use manual pairing
       </Button>
     </>
