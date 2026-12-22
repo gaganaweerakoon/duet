@@ -1,3 +1,5 @@
+import type { Session } from "./contract";
+
 // Do not pass full URLs to transport, persist invitations, or accept a code
 // from a query string. Both pasted and clicked links require explicit consent.
 export function extractInvite(input: string) {
@@ -66,4 +68,23 @@ export function cleanName(input: string) {
     .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "")
     .trim()
     .slice(0, 80);
+}
+
+const verificationKey = "duet.ui.confirmed";
+export function verified(pair: Session) {
+  try {
+    return (
+      !!pair.pairId && localStorage.getItem(verificationKey) === pair.pairId
+    );
+  } catch {
+    return false;
+  }
+}
+export function remember(id?: string) {
+  try {
+    if (id) localStorage.setItem(verificationKey, id);
+    else localStorage.removeItem(verificationKey);
+  } catch {
+    /* Require confirmation again on reload. */
+  }
 }

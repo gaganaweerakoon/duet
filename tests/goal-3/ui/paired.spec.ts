@@ -358,3 +358,35 @@ test("Us receives real notes, plans and drawing. Back closes one sheet at a time
     await Promise.all([a.close(), b.close()]);
   }
 });
+
+test("an interrupted paired download offers recovery and never creates a second pairing", async ({
+  browser,
+  baseURL,
+}) => {
+  const { a, b } = await start(browser, baseURL);
+  try {
+    const chunk = await a.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .map((e) => e.name)
+        .find((url) => /\/Paired-[^/]+\.js$/.test(new URL(url).pathname)),
+    );
+    expect(!!chunk).toBe(true);
+    await a.route(chunk!, (route) => route.abort("connectionfailed"), {
+      times: 1,
+    });
+    await a.reload();
+    await expect(a.getByRole("alert")).toContainText(/reload Duet/);
+    await expect(button(a, "Create invitation")).toHaveCount(0);
+    await tap(a, "Reload Duet");
+    await expect(button(a, "Chat with Robin")).toBeVisible();
+    await tap(a, "Chat with Robin");
+    await message(a, "Back again");
+    await expect(button(b, "Chat with River")).toHaveAccessibleDescription(
+      /Back again/,
+      { timeout: 16000 },
+    );
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});

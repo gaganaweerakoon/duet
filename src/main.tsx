@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { Shell } from "./paired/Shell";
-import type { Features, Session } from "./paired/ui/contract";
+import type { Session } from "./paired/ui/contract";
 
 import "./index.css";
 import "./paired/ui/shell.css";
@@ -17,21 +17,11 @@ const transport = import.meta.glob<{ usePair?: () => Session }>(
   "./paired/pair.ts",
   { eager: true },
 );
-const modules = import.meta.glob<Features>(
-  [
-    "./paired/Chat.tsx",
-    "./paired/Calls.tsx",
-    "./paired/Together.tsx",
-    "./paired/Music.tsx",
-  ],
-  { eager: true },
-);
-const features: Features = Object.assign({}, ...Object.values(modules));
 const usePair = transport["./paired/pair.ts"]?.usePair;
 function Connected({ usePair }: { usePair: () => Session }) {
   const pair = usePair();
-  return <Shell pair={pair} features={features} />;
+  return <Shell pair={pair} />;
 }
 createRoot(document.getElementById("root")!).render(
-  usePair ? <Connected usePair={usePair} /> : <Shell features={features} />,
+  usePair ? <Connected usePair={usePair} /> : <Shell />,
 );
