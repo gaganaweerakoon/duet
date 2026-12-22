@@ -342,14 +342,12 @@ function Capture({
           circle: video,
         });
       };
-      stream
-        .getTracks()
-        .forEach((t) =>
-          t.addEventListener("ended", fail, {
-            signal: abort.signal,
-            once: true,
-          }),
-        );
+      stream.getTracks().forEach((t) =>
+        t.addEventListener("ended", fail, {
+          signal: abort.signal,
+          once: true,
+        }),
+      );
       r.start(500);
       const start = performance.now();
       set("");

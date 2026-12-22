@@ -1,3 +1,5 @@
+import { Stickers } from "./chat/Stickers";
+import { useLibrary } from "./chat/library";
 import { Attach } from "./chat/Attach";
 import { FileCard } from "./chat/FileCard";
 import { useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
@@ -36,6 +38,7 @@ export function preview(events: readonly Item[]) {
   return latest ? summary(latest) : "";
 }
 type Panel =
+  | "Stickers"
   | "Chat tools"
   | "Attach"
   | "Shared gallery"
@@ -111,6 +114,7 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
     [date, when] = useState("");
   const [inCall, calling] = useState(false);
   const [busy, working] = useState(false);
+  const library = useLibrary();
   const jobs = useJobs(pair.pairId);
   const { typing, stop, change } = useTyping(pair, active);
   const selected = rows.get(target);
@@ -312,6 +316,11 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
           icon={Plus}
           onClick={() => show("Chat tools")}
         />
+        <Icon
+          label="Stickers"
+          icon={Sticker}
+          onClick={() => show("Stickers")}
+        />
         <textarea
           className="dc-field"
           ref={input}
@@ -346,7 +355,15 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
       </form>
       {panel && (
         <Sheet title={panel} close={close}>
-          {panel === "Chat tools" ? (
+          {panel === "Stickers" ? (
+            <Stickers
+              library={library}
+              pair={pair}
+              reply={reply}
+              done={sent}
+              inCall={inCall}
+            />
+          ) : panel === "Chat tools" ? (
             tools
           ) : panel === "Attach" ? (
             <Attach
