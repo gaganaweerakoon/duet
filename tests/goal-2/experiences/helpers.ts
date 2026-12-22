@@ -15,7 +15,7 @@ export async function open(page: Page) {
 declare global {
   interface Window {
     activity: RTCDataChannel;
-    frames: string[];
+    usFrames: string[];
     drop: string;
     buzzes: number;
     suppress: boolean;
@@ -27,7 +27,7 @@ declare global {
 export async function enter(page: Page, unsupported = false) {
   page.setDefaultTimeout(10000);
   await page.addInitScript((unsupported) => {
-    window.frames = [];
+    window.usFrames = [];
     window.buzzes = 0;
     navigator.vibrate = () => {
       window.buzzes++;
@@ -42,8 +42,8 @@ export async function enter(page: Page, unsupported = false) {
       window.activity = ch;
       const send = ch.send.bind(ch);
       ch.send = ((frame: string) => {
-        window.frames.push(frame);
-        if (window.frames.length > 256) window.frames.shift();
+        window.usFrames.push(frame);
+        if (window.usFrames.length > 256) window.usFrames.shift();
         const m = JSON.parse(frame);
         if (window.suppress) return;
         if (window.drop === m.kind) {
@@ -82,7 +82,7 @@ export async function pair(a: Page, b: Page) {
 }
 export async function repeat(page: Page, kind: string) {
   await page.evaluate((kind) => {
-    const frame = window.frames.findLast(
+    const frame = window.usFrames.findLast(
       (f) => JSON.parse(f).action?.kind === kind,
     );
     if (!frame) throw Error("Operation was not emitted");

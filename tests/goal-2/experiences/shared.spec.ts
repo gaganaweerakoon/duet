@@ -55,7 +55,7 @@ test("two moods, affection, ACK loss, haptic consent, Back and ordinary chat", a
     expect(
       await a.evaluate(
         () =>
-          window.frames.filter((s) => JSON.parse(s).action?.value === "Kiss")
+          window.usFrames.filter((s) => JSON.parse(s).action?.value === "Kiss")
             .length,
       ),
     ).toBeGreaterThan(1);
