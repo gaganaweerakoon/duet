@@ -98,7 +98,8 @@ async function message(page, text) {
   const input = page.getByRole("textbox", { name: "Message", exact: true });
   await input.fill(text);
   await tap(page, "Send");
-  await expect(input).toHaveValue("");
+  await expect(input).toHaveValue("", wait);
+  await expect(log(page).getByText(text, { exact: true })).toHaveCount(1, wait);
 }
 async function sticker(page, caption) {
   await tap(page, "Stickers");
