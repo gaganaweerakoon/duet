@@ -66,7 +66,17 @@ export type Row = Item & {
   delivered?: boolean;
   read?: boolean;
 };
+// Pair publishes a new ordered array on each update. Share one projection
+// between preview, the receipt controller and the timeline for that snapshot.
+const snapshots = new WeakMap<readonly Item[], ReturnType<typeof project>>();
 export function conversation(events: readonly Item[]) {
+  const saved = snapshots.get(events);
+  if (saved) return saved;
+  const result = project(events);
+  snapshots.set(events, result);
+  return result;
+}
+function project(events: readonly Item[]) {
   const all = unique(events);
   const rows = new Map<string, Row>();
   const tokens = new Set<string>();

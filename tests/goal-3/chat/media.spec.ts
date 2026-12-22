@@ -193,3 +193,36 @@ test("cancel protected upload without an event, recover after denial, play recor
     )
     .toBe(false);
 });
+test("Android chooser visibility round-trip preserves input and backgrounding releases recording", async ({
+  page: a,
+  other: b,
+  origin,
+}) => {
+  await devices(a);
+  await pair(a, b, origin);
+  const hide = (hidden: boolean) =>
+    a.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { configurable: true, value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await tools(a, "Attach");
+  const picker = a.waitForEvent("filechooser");
+  await click(a, "Camera");
+  const chooser = await picker;
+  await hide(true);
+  await expect(dialog(a)).toBeVisible();
+  await hide(false);
+  await chooser.setFiles("public/images/bay.jpg");
+  await expect(dialog(a).getByRole("img")).toBeVisible();
+  await expect(dialog(a).getByRole("link")).toHaveCount(0);
+  await click(a, "Discard");
+  await click(a, "Record voice");
+  await expect(dialog(a).getByText(/Recording · [1-9]/)).toBeVisible();
+  await hide(true);
+  await released(a);
+  await hide(false);
+  await expect(
+    dialog(a).getByRole("button", { name: "Send attachment" }),
+  ).toBeVisible();
+  await expect(log(b).locator("article")).toHaveCount(0);
+});

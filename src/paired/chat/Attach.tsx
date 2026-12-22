@@ -85,7 +85,9 @@ export function Attach({
           quality(false);
         }
       } else if (selected) {
-        await share(pair, selected, controller.signal, reply);
+        await share(pair, selected, controller.signal, reply, () =>
+          work("Sending…"),
+        );
         if (!controller.signal.aborted) done();
       }
     } catch {
@@ -142,7 +144,7 @@ export function Attach({
           <b>
             {selected.name} · {bytes(selected.file.size)}
           </b>
-          <Player {...selected} key={String(high)} />
+          <Player {...selected} key={String(high)} download={false} />
           {selected.photos && (
             <>
               <div className="dc-flex gap-2">
@@ -237,9 +239,11 @@ export function Attach({
       {busy && (
         <>
           <p role="status">{busy}</p>
-          <Button variant="outline" onClick={cancel}>
-            Cancel
-          </Button>
+          {busy !== "Sending…" && (
+            <Button variant="outline" onClick={cancel}>
+              Cancel
+            </Button>
+          )}
         </>
       )}
       {!pair.connected && (
@@ -298,7 +302,7 @@ function Capture({
             }
           : false,
       });
-      if (closed) {
+      if (closed || abort.signal.aborted) {
         release();
         return;
       }
@@ -357,6 +361,15 @@ function Capture({
         if (s >= 60) stop();
       }, 250);
     }
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (!document.hidden) return;
+        if (recorder.current) stop();
+        else fail();
+      },
+      { signal: abort.signal },
+    );
     void run().catch(fail);
     return () => {
       closed = true;

@@ -462,15 +462,36 @@ export class Dialer {
     if (!sender) return;
     this.patch(s, { switching: true, notice: undefined });
     let next: MediaStream | undefined;
-    const rear = !call.rear;
-    try {
-      next = await navigator.mediaDevices.getUserMedia({
+    let rear = !call.rear;
+    const acquire = (back: boolean) =>
+      navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
-          ...videoSettings(rear),
-          facingMode: { exact: rear ? "environment" : "user" },
+          ...videoSettings(back),
+          facingMode: { exact: back ? "environment" : "user" },
         },
       });
+    try {
+      try {
+        next = await acquire(rear);
+      } catch (e) {
+        // Some Android camera stacks only allow one camera at a time.
+        // Release just the previous video track, keeping audio and RTP alive.
+        if (!(e instanceof DOMException) || e.name !== "NotReadableError")
+          throw e;
+        s.life.signal.throwIfAborted();
+        previous.stop();
+        try {
+          next = await acquire(rear);
+        } catch {
+          s.life.signal.throwIfAborted();
+          rear = !rear;
+          next = await acquire(rear);
+          this.patch(s, {
+            notice: "Camera switch unavailable. Restored previous camera.",
+          });
+        }
+      }
       s.life.signal.throwIfAborted();
       const track = next.getVideoTracks()[0];
       if (!track || track.readyState !== "live") throw Error();
