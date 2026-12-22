@@ -1,3 +1,5 @@
+**Current assignment** — [Goal 2 · Live application logic](GOAL-2.md). The Goal 1 plan below is retained for reference.
+
 # Duet · Goal 1
 
 **Morning target** — four independently runnable, tested pull requests for one Android-first prototype. All work starts from the same snapshot of the Duet web app. The owner will review and integrate after all four handoffs. The existing release stays available during the sprint.
