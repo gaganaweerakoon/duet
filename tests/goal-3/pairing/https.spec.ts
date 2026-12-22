@@ -1,0 +1,276 @@
+import { test, expect, type Page } from "@playwright/test";
+import { spawn, execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { createServer } from "node:https";
+import { request } from "node:http";
+import { buildSync } from "esbuild";
+import { DatabaseSync } from "node:sqlite";
+
+async function fixture() {
+  const dir = mkdtempSync("test-results/tls-");
+  const key = join(dir, "key.pem"),
+    cert = join(dir, "cert.pem"),
+    db = join(dir, "pairs.sqlite");
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=DNS:localhost,IP:127.0.0.1",
+    ],
+    { stdio: "ignore" },
+  );
+  const script = buildSync({
+    entryPoints: ["tests/goal-3/pairing/probe.ts"],
+    bundle: true,
+    write: false,
+    define: { "process.env.NODE_ENV": '"production"' },
+  }).outputFiles[0].text;
+  let backend = 0,
+    drop = "",
+    drops = 0;
+  const paths: string[] = [];
+  const tls = createServer(
+    { key: readFileSync(key), cert: readFileSync(cert) },
+    (req, res) => {
+      if (req.url === "/") {
+        res.writeHead(200, { "content-type": "text/html" });
+        return res.end(
+          '<!doctype html><body><script src="/probe.js"></script>',
+        );
+      }
+      if (req.url === "/probe.js") {
+        res.writeHead(200, { "content-type": "application/javascript" });
+        return res.end(script);
+      }
+      if (!req.url?.startsWith("/api/v3/")) return res.writeHead(404).end();
+      paths.push(req.url);
+      const proxy = request(
+        {
+          hostname: "127.0.0.1",
+          port: backend,
+          headers: req.headers,
+          method: req.method,
+          path: req.url,
+        },
+        (reply) => {
+          if (
+            drop &&
+            req.url === "/api/v3/" + drop &&
+            reply.statusCode === 200
+          ) {
+            drop = "";
+            drops++;
+            reply.resume();
+            return res.destroy();
+          }
+          res.writeHead(reply.statusCode!, reply.headers);
+          reply.pipe(res);
+        },
+      );
+      proxy.on("error", () => res.destroy());
+      req.pipe(proxy);
+    },
+  );
+  tls.listen(0, "127.0.0.1");
+  await once(tls, "listening");
+  const origin =
+    "https://127.0.0.1:" + (tls.address() as { port: number }).port;
+  async function launch() {
+    const child = spawn(process.execPath, ["server/start.mjs"], {
+      env: { ...process.env, DUET_PORT: "0", DUET_ORIGIN: origin, DUET_DB: db },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const exited = once(child, "exit");
+    const [line] = await Promise.race([once(child.stdout, "data"), exited]);
+    backend = Number(String(line).match(/loopback port (\d+)/)?.[1]);
+    if (!backend) throw Error("Node backend did not start");
+    return async () => {
+      child.kill();
+      await exited;
+    };
+  }
+  let stop = await launch();
+  return {
+    origin,
+    db,
+    paths,
+    drop: (op: string) => (drop = op),
+    drops: () => drops,
+    restart: async () => {
+      await stop();
+      stop = await launch();
+    },
+    close: async () => {
+      tls.close();
+      tls.closeAllConnections();
+      await stop();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+const state = (p: Page, status: string) =>
+  expect
+    .poll(() => p.evaluate(() => window.probe?.status), { timeout: 15000 })
+    .toBe(status);
+const has = (p: Page, kind: string) =>
+  p.evaluate(
+    (k) =>
+      window.probe.events.filter((e) => e.kind === k && !e.pending && !e.failed)
+        .length,
+    kind,
+  );
+test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline recovery and revocation", async ({
+  browser,
+}) => {
+  test.setTimeout(120000);
+  const host = await fixture();
+  const pages: Page[] = [];
+  try {
+    for (let i = 0; i < 3; i++) {
+      const p = await browser.newPage({
+        ignoreHTTPSErrors: true,
+        isMobile: true,
+        hasTouch: true,
+        viewport: { width: 360, height: 800 },
+      });
+      pages.push(p);
+      await p.addInitScript(() =>
+        Object.defineProperty(window, "RTCPeerConnection", {
+          value: undefined,
+        }),
+      );
+      await p.goto(host.origin);
+      await state(p, "new");
+      expect(
+        await p.evaluate(
+          () => isSecureContext && typeof RTCPeerConnection === "undefined",
+        ),
+      ).toBe(true);
+    }
+    const [a, b, c] = pages;
+    host.drop("create");
+    await a.evaluate(() => window.probe.create("Tester A"));
+    await a.waitForFunction(() => !!window.probe.invite);
+    const invitation = await a.evaluate(() => window.probe.invite);
+    host.drop("join");
+    await b.evaluate((code) => window.probe.join("Tester B", code), invitation);
+    await Promise.all([state(a, "paired"), state(b, "paired")]);
+    const verification = await a.evaluate(() => window.probe.verification);
+    expect(
+      !!verification &&
+        verification === (await b.evaluate(() => window.probe.verification)),
+    ).toBe(true);
+    await c.evaluate((code) => window.probe.join("Tester C", code), invitation);
+    await state(c, "new");
+    expect(await c.evaluate(() => !!window.probe.error)).toBe(true);
+    host.drop("send");
+    await a.evaluate(() =>
+      window.probe.send("message", { text: "private fixture" }),
+    );
+    await expect.poll(() => has(a, "message"), { timeout: 15000 }).toBe(1);
+    await expect.poll(() => has(b, "message"), { timeout: 15000 }).toBe(1);
+    expect(host.drops()).toBe(3);
+    const ref = await a.evaluate(async () => {
+      const bytes = new Uint8Array(600123);
+      bytes.fill(91);
+      bytes[566111] = 123;
+      return window.probe.upload(
+        new Blob([bytes], { type: "application/octet-stream" }),
+      );
+    });
+    await b.evaluate(() =>
+      window.probe.send("note", { body: "second fixture" }),
+    );
+    await b.evaluate(() => window.probe.send("music", { action: "play" }));
+    await expect.poll(() => has(a, "music"), { timeout: 12000 }).toBe(1);
+    await host.restart();
+    await Promise.all([a.reload(), b.reload()]);
+    for (const p of [a, b]) {
+      await state(p, "paired");
+      await expect.poll(() => has(p, "note")).toBe(1);
+      expect(await has(p, "message")).toBe(1);
+    }
+    expect(
+      await b.evaluate(async (id) => {
+        const data = new Uint8Array(
+          await (await window.probe.download(id)).arrayBuffer(),
+        );
+        return (
+          data.length === 600123 &&
+          data.every((v, i) => v === (i === 566111 ? 123 : 91))
+        );
+      }, ref),
+    ).toBe(true);
+    const db = new DatabaseSync(host.db, { readOnly: true });
+    const content =
+      JSON.stringify(db.prepare("SELECT * FROM d3_pair").all()) +
+      JSON.stringify(db.prepare("SELECT * FROM d3_event").all());
+    expect(
+      [
+        "Tester A",
+        "Tester B",
+        invitation,
+        "private fixture",
+        "second fixture",
+      ].some((x) => content.includes(x)),
+    ).toBe(false);
+    db.close();
+    await b.context().setOffline(true);
+    await b.evaluate(() =>
+      window.probe.send("message", { text: "queued fixture" }),
+    );
+    await b.context().setOffline(false);
+    await expect.poll(() => has(a, "message"), { timeout: 15000 }).toBe(2);
+    await b.context().setOffline(true);
+    await a.context().setOffline(true);
+    await b.evaluate(() =>
+      window.probe.send("message", { text: "must not leave" }),
+    );
+    await a.evaluate(() => window.probe.unpair());
+    expect(await a.evaluate(() => window.probe.unpairPending)).toBe(true);
+    await a.context().setOffline(false);
+    await state(a, "new");
+    const sent = host.paths.filter((p) => p.endsWith("/send")).length;
+    await b.context().setOffline(false);
+    await state(b, "new");
+    expect(host.paths.filter((p) => p.endsWith("/send")).length).toBe(sent);
+    await b.evaluate(() => window.probe.create("New start"));
+    const code = await b.evaluate(() => window.probe.invite);
+    await a.evaluate((value) => window.probe.join("Other", value), code);
+    for (const p of [a, b]) {
+      await state(p, "paired");
+      expect(await p.evaluate(() => window.probe.events.length)).toBe(0);
+    }
+    expect(
+      await a.evaluate(
+        (id) =>
+          window.probe.download(id).then(
+            () => false,
+            () => true,
+          ),
+        ref,
+      ),
+    ).toBe(true);
+    expect(host.paths.every((path) => /^\/api\/v3\/[a-z]+$/.test(path))).toBe(
+      true,
+    );
+  } finally {
+    await Promise.all(pages.map((p) => p.close()));
+    await host.close();
+  }
+});

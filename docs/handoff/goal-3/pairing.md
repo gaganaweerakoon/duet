@@ -1,6 +1,6 @@
 # Pairing · Stage 3 contract
 
-Import `usePair`, `Pair`, `Item`, `FileRef`, `MAX_EVENT_BYTES` and `MAX_FILE_BYTES` from `src/paired/pair.ts`. Mount one hook in Shell. The initial checkpoint publishes types and limits. The hook follows with the service.
+Import `usePair`, `Pair`, `Item`, `FileRef`, `MAX_EVENT_BYTES` and `MAX_FILE_BYTES` from `src/paired/pair.ts`. Mount one hook in Shell. The hook uses the same-origin relay endpoints on Vite, Node and Sites.
 
 - Stable methods. Missing strings are empty. `send(kind,data)` resolves to a stable string ID when locally queued (transient sends require connectivity). Check pending and failed flags for delivery to the server. Handle rejected promises for invalid data and storage failures. Data is JSON, up to 64 KiB including kind. Validate incoming `unknown`. `now()` returns server-adjusted milliseconds.
 - `typing`, `gesture`, `call`, `signal` and `music` (including colon, dot, dash and underscore subtypes) are short lived. Use `callLog` and `musicState` for durable summaries. Other kinds persist. Transient items have an absolute `expires`. Do not persist received gesture effects.
