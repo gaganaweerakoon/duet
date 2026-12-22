@@ -61,7 +61,7 @@ test("change tracks, share, reload, play from chat, seek, replay and release pla
     .toBeLessThan(5);
   const handle = await audio.elementHandle();
   await page.goBack();
-  await expect(button(page, "Us")).toBeVisible();
+  await expect(button(page, "Back to chats")).toBeVisible();
   expect(
     await handle!.evaluate(
       (el: HTMLAudioElement) => el.paused && !el.hasAttribute("src"),

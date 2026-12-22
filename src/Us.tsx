@@ -1,18 +1,14 @@
-import { useRef, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { useDuet, moods } from "./model";
 import { Page, Drawer } from "./common";
 import { Button } from "@/components/ui/button";
 import {
   Sun,
   Heart,
-  HeartHandshake,
-  Sparkles,
   Pencil,
   Mail,
   Headphones,
-  Check,
   ListChecks,
-  Send,
   PenLine,
   ChevronRight,
   Coffee,
@@ -23,43 +19,13 @@ import {
   Smile,
   type LucideIcon,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+
 import { lastTrack } from "./experiences/tracks";
 import { Strokes } from "./experiences/Strokes";
 import "./experiences/experiences.css";
 export { Notes } from "./experiences/Notes";
 export { Drawing } from "./experiences/Drawing";
 export { MusicRoom } from "./experiences/MusicRoom";
-
-const gestures = [
-  {
-    title: "Thinking of you",
-    phrase: "Thinking of you",
-    icon: Heart,
-    emoji: "💚",
-    color: "bg-[#f9d7cd]",
-    motion: "pulse",
-    buzz: [30, 70, 30],
-  },
-  {
-    title: "Hug",
-    phrase: "A hug for you",
-    icon: HeartHandshake,
-    emoji: "🫂",
-    color: "bg-[#daf3e5]",
-    motion: "squeeze",
-    buzz: [90],
-  },
-  {
-    title: "Kiss",
-    phrase: "A kiss for you",
-    icon: Sparkles,
-    emoji: "💋",
-    color: "bg-[#f6e7ca]",
-    motion: "float",
-    buzz: [25],
-  },
-];
 
 function PreviewRow({
   title,
@@ -75,16 +41,13 @@ function PreviewRow({
   children?: ReactNode;
 }) {
   return (
-    <button
-      className="us-row flex items-center w-full gap-3.5 px-1.5 text-left hover:bg-card"
-      onClick={onClick}
-    >
-      <Icon className="shrink-0 text-primary" size={22} />
+    <button className="us-row" onClick={onClick}>
+      <span className="tool-icon">
+        <Icon size={21} />
+      </span>
       <span className="min-w-0 grow">
         <span className="block font-semibold">{title}</span>
-        <span className="block truncate text-sm text-muted-foreground">
-          {detail}
-        </span>
+        <span className="tool-summary">{detail}</span>
       </span>
       {children}
       <ChevronRight className="shrink-0 text-muted-foreground" size={18} />
@@ -106,16 +69,21 @@ function MoodCard() {
       ? label
       : "Feeling " + label.toLowerCase();
   return (
-    <div className="us-mood rounded-[22px] bg-outgoing">
+    <div
+      className="us-mood rounded-[22px] bg-outgoing"
+      style={{
+        backgroundImage:
+          "linear-gradient(110deg,var(--outgoing) 42%,transparent),url(/patterns/stars-flowers.svg)",
+        backgroundSize: "auto,155px",
+      }}
+    >
       <div className="flex items-center gap-2 text-primary font-mono text-[11px] uppercase tracking-wider">
         <span className="truncate">{db.name}’s mood</span>
         <span className="shrink-0">· Simulated</span>
       </div>
       <div className="flex justify-between items-center gap-1 mt-1">
-        <h2 className="text-[clamp(24px,7.8vw,30px)] wrap-anywhere">
-          {feeling}
-        </h2>
-        <Icon size={40} aria-hidden className="text-primary shrink-0" />
+        <h2 className="text-[23px] wrap-anywhere">{feeling}</h2>
+        <Icon size={32} aria-hidden className="text-primary shrink-0" />
       </div>
       <button
         className="mt-2 w-full flex text-left items-center gap-2 border-t border-primary/20 min-h-12 font-semibold text-sm text-primary"
@@ -138,26 +106,8 @@ export function Us() {
     <Page title="Us" bodyClass="experiences">
       <div className="us-home w-full max-w-lg mx-auto">
         <MoodCard />
-        <div className="us-gestures grid grid-cols-3">
-          {gestures.map(({ title, icon: Icon, color }, index) => (
-            <button
-              key={title}
-              onClick={() => go("affection", index)}
-              className="flex flex-col items-center gap-2 rounded-2xl font-medium text-[clamp(12px,3.5vw,14px)]"
-            >
-              <span
-                className={cn(
-                  "grid place-items-center rounded-full text-[#102F29]",
-                  color,
-                )}
-              >
-                <Icon size={25} />
-              </span>
-              {title}
-            </button>
-          ))}
-        </div>
-        <div className="border-t divide-y">
+        <h3 className="mt-5 mb-2 px-1">Together</h3>
+        <div className="shared-tools">
           <PreviewRow
             icon={Mail}
             title="Love notes"
@@ -238,72 +188,6 @@ export function Mood() {
         >
           Clear mood
         </Button>
-      </div>
-    </Drawer>
-  );
-}
-
-export function Affection() {
-  const { view, db, home, back, send, reply, selectReply } = useDuet();
-  const [sent, setSent] = useState(false);
-  const committed = useRef(false);
-  const { phrase, emoji, color, motion, buzz } =
-    gestures[view.value] ?? gestures[0];
-
-  function confirm() {
-    if (committed.current) return;
-    committed.current = true;
-    send({ text: phrase + " " + emoji, reply: reply || undefined });
-    if (reply) selectReply("");
-    setSent(true);
-    if (db.vibrate && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-      navigator.vibrate?.(buzz);
-  }
-
-  return (
-    <Drawer title={phrase}>
-      <div className="experiences grid grid-cols-1 px-2 gap-2 text-center">
-        <div
-          aria-hidden
-          className={cn(
-            "us-gift grid place-items-center rounded-full size-24 mx-auto my-3 text-5xl",
-            color,
-          )}
-          data-motion={sent ? motion : undefined}
-        >
-          {emoji}
-        </div>
-        <p className="text-sm text-muted-foreground mb-2" role="status">
-          {sent
-            ? db.offline
-              ? "Queued in this chat"
-              : "Added to this chat"
-            : "Simulated delivery on this device"}
-        </p>
-        {sent ? (
-          <>
-            <Button onClick={home}>
-              <Check />
-              View chat
-            </Button>
-            <Button variant="ghost" onClick={back}>
-              Back to Us
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button onClick={confirm}>
-              <Send />
-              <span className="truncate">
-                {db.offline ? "Queue for " : "Send to "}
-                {db.name}
-              </span>
-            </Button>
-            <Button variant="ghost" onClick={back}>
-              Cancel
-            </Button>
-          </>
-        )}
       </div>
     </Drawer>
   );

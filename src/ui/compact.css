@@ -1,0 +1,413 @@
+.inbox {
+  background: var(--card);
+}
+.inbox .scroll-pane {
+  padding: 0;
+}
+.inbox-banner {
+  display: flex;
+  align-items: center;
+  padding: calc(10px + env(safe-area-inset-top)) 9px 6px 19px;
+  color: var(--foreground);
+}
+.inbox-banner h1 {
+  flex: 1;
+}
+.inbox-banner img {
+  width: 92px;
+}
+.inbox-body {
+  padding: 15px 19px;
+}
+.inbox-body h2 {
+  font-size: 21px;
+  margin-bottom: 6px;
+}
+.inbox-thread {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 13px;
+  align-items: center;
+  text-align: left;
+}
+.inbox-thread > span:last-child {
+  padding: 16px 0;
+}
+.inbox-thread + .inbox-thread > span:last-child {
+  border-top: 1px solid color-mix(in srgb, var(--border) 63%, transparent);
+}
+.inbox-thread strong {
+  font-size: 16px;
+  font-weight: 610;
+  letter-spacing: -0.02em;
+}
+.inbox-thread time,
+.inbox-thread .lucide-chevron-right {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.inbox-snippet {
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  gap: 5px;
+  color: var(--muted-foreground);
+  margin-top: 2px;
+}
+.inbox-snippet svg,
+.inbox-snippet b {
+  color: var(--primary);
+  flex-shrink: 0;
+  font-weight: 550;
+}
+.demo-tag {
+  border-radius: 6px;
+  background: var(--background);
+  padding: 2px 6px;
+  font-weight: 550;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.live-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--outgoing);
+  color: var(--primary);
+}
+.online-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: #27ad71;
+  border: 2px solid var(--card);
+}
+.inbox-media {
+  margin-top: 18px;
+}
+.inbox-media > button {
+  height: 46px;
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+}
+.inbox-media > button span:last-child {
+  display: flex;
+  align-items: center;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 530;
+  gap: 1px;
+}
+.inbox-media .grid button {
+  border-radius: 12px;
+}
+.inbox .meadow {
+  flex: 1 0 0;
+  min-height: 0;
+  background: url("/patterns/meadow.svg") center bottom / 100% auto no-repeat;
+}
+.dark .inbox .meadow {
+  filter: brightness(0.64) saturate(0.8);
+}
+.duet-nav {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: space-around;
+  padding: 7px 6px calc(7px + var(--pad));
+  background: var(--card);
+  border-top: 1px solid color-mix(in srgb, var(--border) 66%, transparent);
+}
+.duet-nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+  font-weight: 520;
+  line-height: 16px;
+}
+.duet-nav button span {
+  border-radius: 30px;
+  width: 55px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+}
+.duet-nav button[aria-current] {
+  color: var(--primary);
+  font-weight: 630;
+}
+.duet-nav button[aria-current] span {
+  background: var(--outgoing);
+}
+.duet-nav button[aria-current] svg {
+  stroke-width: 2.1;
+}
+.app .page > .bar,
+.app .chatbar {
+  min-height: 56px;
+  padding: calc(5px + env(safe-area-inset-top)) 6px 5px 3px;
+  gap: 2px;
+}
+.app .bar h1,
+.drawer [data-slot="sheet-title"] {
+  font-size: 18px;
+}
+.app .bar .tap,
+.app .inbox .tap,
+.app .composer .tap {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+.app .bar .tap svg.lucide,
+.app .inbox .tap svg.lucide,
+.app .composer .tap svg.lucide {
+  width: 20px;
+  height: 20px;
+}
+.app .chatbar button:first-child {
+  width: 39px;
+}
+.app .chatbar [aria-live] {
+  font-size: 11.5px;
+  line-height: 15px;
+  margin-top: 0;
+}
+.chatbar > button:nth-child(2) {
+  line-height: 1.25;
+  min-height: 44px;
+}
+.chatbar > button:nth-child(2) > span:first-child {
+  flex-shrink: 0;
+}
+.app .composer-wrap {
+  padding: 6px 9px calc(8px + var(--pad));
+}
+.app .composer {
+  gap: 6px;
+}
+.app .composer .field {
+  padding: 0;
+  align-items: flex-end;
+  border-radius: 24px;
+}
+.app .composer .field textarea {
+  margin: 10px 0;
+  font-size: 15px;
+}
+.app .composer .field [aria-label="Live message"] {
+  flex: 1;
+  padding-inline: 2px 12px;
+  field-sizing: content;
+  max-height: min(120px, 25dvh);
+}
+.app .composer .field .tap {
+  color: var(--muted-foreground);
+}
+.app .composer .tap.send {
+  width: 46px;
+  height: 46px;
+}
+.app .bubble {
+  font-size: 15px;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  border-radius: 13px;
+}
+.app .bubble:not(.media, .sticker, .voice, .round) {
+  padding: 6px 10px 5px;
+}
+.app .bubble.theirs {
+  border-bottom-left-radius: 4px;
+}
+.app .bubble.own {
+  border-bottom-right-radius: 4px;
+}
+.app .chat .messages {
+  padding-inline: 12px;
+  --inset: 8px;
+}
+.app .chat .timeline .message-day {
+  min-height: 0;
+  gap: 7px;
+}
+.app .chat .bubble.media:not(.sticker, .round) {
+  width: clamp(182px, min(62vw, 36cqh), 272px);
+}
+.app .chat .bubble .meta,
+.app [role="log"] .meta {
+  font-size: 11px;
+  line-height: 14px;
+  margin-top: 2px;
+}
+.app .chat .message .reaction {
+  min-width: 34px;
+  height: 26px;
+  bottom: -21px;
+  font-size: 14px;
+}
+.app .chat .date {
+  font-size: 12px;
+}
+.app .chat .date span {
+  padding: 3px 10px;
+}
+.app
+  .bubble:has(> .body-text:first-child + .meta):not(.media, .voice):not(
+    :has(.body-text *)
+  ) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  column-gap: 8px;
+}
+.app .bubble > .body-text:first-child + .meta {
+  margin-left: auto;
+}
+.app .bubble > .body-text:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.app .scroll-pane[role="log"] {
+  background-image: var(--live-wall);
+  background-size: var(--live-size);
+  background-position: center;
+}
+.app .scroll-pane[role="log"] .caption {
+  background: var(--card);
+  border-radius: 15px;
+  align-self: center;
+  font-size: 12px;
+  padding: 4px 10px;
+}
+.app .stack .row,
+.drawer .row {
+  min-height: 52px;
+  padding-block: 9px;
+  gap: 13px;
+  font-size: 15px;
+}
+.app .stack.settings-list {
+  padding-inline: 17px;
+}
+.app .stack .row > svg,
+.drawer .row > svg {
+  width: 19px;
+  height: 19px;
+}
+.app .stack .row.settings-profile {
+  padding-block: 14px;
+}
+.app .stack .settings-profile [data-slot="avatar"] {
+  width: 48px;
+  height: 48px;
+}
+.app .stack h2 {
+  font-size: 18px;
+}
+.app .caption {
+  font-size: 13px;
+}
+.app .appearance {
+  padding: 14px;
+  gap: 12px;
+}
+.app .appearance .chat-preview {
+  padding: 12px;
+  gap: 8px;
+}
+.app .preview-bubble {
+  font-size: 14px;
+  border-radius: 12px;
+}
+.drawer .mc-share .grid button > span.bg-outgoing {
+  width: 46px;
+  height: 46px;
+}
+.drawer .mc-share .grid.grid-cols-4 {
+  row-gap: 12px;
+}
+@media (max-width: 360px) {
+  .app .bar.chatbar {
+    gap: 0;
+    padding-inline: 1px;
+  }
+  .app .bar.chatbar .tap {
+    width: 40px;
+  }
+  .app .bar.chatbar button:first-child {
+    width: 34px;
+  }
+  .app .bar.chatbar button:nth-child(2) {
+    gap: 6px;
+  }
+  .app .chatbar [aria-live] {
+    font-size: 11px;
+  }
+  .app .composer .field .tap {
+    width: 40px;
+  }
+  .inbox-body {
+    padding: 7px 14px;
+  }
+  .inbox-thread {
+    gap: 10px;
+  }
+  .inbox-snippet {
+    font-size: 13px;
+  }
+  .inbox-media {
+    margin-top: 6px;
+  }
+}
+@media (max-height: 530px) {
+  .app .bar,
+  .app .chatbar {
+    min-height: 46px;
+    padding-block: 1px;
+  }
+  .duet-nav {
+    padding-block: 3px;
+  }
+  .duet-nav button {
+    flex-direction: row;
+    justify-content: center;
+    gap: 2px;
+    height: 42px;
+  }
+  .duet-nav button span {
+    width: 34px;
+  }
+}
+.app .chat .timeline .message-day:last-child:has(.message:nth-child(5)) {
+  min-height: 0;
+  gap: 7px;
+}
+.app .chat .with-wall .action-peek {
+  background: none;
+}
+.app .chat .with-wall .action-peek svg {
+  width: 23px;
+  height: 23px;
+  padding: 3px;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+}
+.drawer .mc-share .grid:has(button.aspect-square) {
+  row-gap: 4px;
+  justify-items: center;
+}
+.drawer .mc-share .grid button.aspect-square {
+  font-size: 30px;
+  width: min(100%, 57px);
+}

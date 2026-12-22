@@ -101,11 +101,10 @@ test("add, edit, complete, filter, reopen and restore a plan before resetting", 
   await tap(page, /My mood/);
   await tap(page, /Happy/);
   await tap(page, "Back");
-  await tap(page, "Menu");
   await tap(page, "Settings");
   await tap(page, "Reset prototype");
   await tap(page, "Reset prototype");
-  await expect(button(page, "Us")).toBeVisible();
+  await expect(button(page, "Back to chats")).toBeVisible();
   await expect.poll(async () => (await saved(page))?.list.length).toBe(4);
   await page.reload();
   await openUs(page);

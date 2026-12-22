@@ -4,7 +4,7 @@ test("validate a local time, keep a draft on Back and cancel a pending message a
   page,
 }) => {
   page.setDefaultTimeout(10000);
-  await page.goto("/");
+  await page.goto("/#chat");
   const open = async () => {
     await page.getByRole("button", { name: "Menu" }).tap();
     await page.getByRole("button", { name: /Scheduled messages/ }).tap();
@@ -43,10 +43,12 @@ test("a double activation while offline creates only one pending draft", async (
   page,
 }) => {
   page.setDefaultTimeout(10000);
-  await page.goto("/");
+  await page.goto("/#chat");
   const menu = page.getByRole("button", { name: "Menu" });
-  await menu.tap();
+  await page.getByRole("button", { name: "Back to chats" }).tap();
+  await page.getByRole("button", { name: "Settings" }).tap();
   await page.getByRole("switch", { name: "Simulate offline" }).tap();
+  await page.getByRole("button", { name: "Chats", exact: true }).tap();
   await page.getByRole("button", { name: /Scheduled messages/ }).tap();
   await expect(page.getByText(/wait until you reconnect/)).toBeVisible();
   await page.getByLabel("Message to schedule").fill("One reminder");

@@ -6,7 +6,7 @@ type Opener = { element: HTMLElement; scrollTop?: number };
 
 export function useOverlayFocus(route: string) {
   const openers = useRef(new Map<number, Opener>());
-  const previous = useRef("chat");
+  const previous = useRef(route);
 
   useEffect(() => {
     function remember(event: Event) {
@@ -34,8 +34,8 @@ export function useOverlayFocus(route: string) {
   useLayoutEffect(() => {
     if (previous.current === route) return;
     previous.current = route;
-    // home() clears the view stack synchronously, before history.go resolves.
-    const depth = route === "chat" ? 0 : (history.state?.level ?? 0);
+    // home() returns to the chat synchronously, before history.go resolves.
+    const depth = route === "chat" ? 1 : (history.state?.level ?? 0);
     const opener = openers.current.get(depth);
     for (const key of openers.current.keys())
       if (key >= depth) openers.current.delete(key);

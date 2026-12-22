@@ -181,7 +181,8 @@ function initial() {
     name: "Mira",
     avatar: picture("face3"),
     mode: "light",
-    wall: "Plain",
+    wall: "Stars & flowers",
+    wallChosen: false,
     accent: "Mint",
     pinned: "",
     mood: "☕ Cozy",
@@ -227,6 +228,7 @@ type Data = {
   patch: (p: Partial<DB> | ((d: DB) => Partial<DB>)) => void;
   send: (p: Payload) => void;
   edit: (key: string, p: Payload) => void;
+  root: string;
   view: View;
   go: (name: string, value?: any, replace?: boolean) => void;
   back: () => void;
@@ -320,7 +322,10 @@ function checkComposer(db: DB) {
 export function Provider({ children }: { children: React.ReactNode }) {
   const [db, setDB] = useState<DB>(initial),
     [loaded, load] = useState(false);
-  const [views, nav] = useState<View[]>([]);
+  const [views, nav] = useState<View[]>(() =>
+    location.hash === "#chat" ? [{ name: "chat" }] : [],
+  );
+  const returning = useRef(false);
   const [activity, setActivity] = useState<string>();
   const storage = useRef(true);
   const [session, nextSession] = useState(0);
@@ -341,7 +346,11 @@ export function Provider({ children }: { children: React.ReactNode }) {
   const patch: Data["patch"] = (p) =>
     setDB((d) => {
       const delta = typeof p === "function" ? p(d) : p;
-      const next = { ...d, ...delta };
+      const next = {
+        ...d,
+        ...delta,
+        ...(delta.wall !== undefined && { wallChosen: true }),
+      };
       return delta.msgs || delta.draftReply || delta.draftEdit
         ? checkComposer(next)
         : next;
@@ -363,7 +372,20 @@ export function Provider({ children }: { children: React.ReactNode }) {
       .then((saved) => {
         if (saved)
           setDB(
-            checkComposer(reconcile({ ...initial(), ...saved }, Date.now())),
+            checkComposer(
+              reconcile(
+                {
+                  ...initial(),
+                  ...saved,
+                  // Older builds always saved Plain, including for untouched settings.
+                  wall:
+                    !saved.wallChosen && (!saved.wall || saved.wall === "Plain")
+                      ? "Stars & flowers"
+                      : saved.wall,
+                },
+                Date.now(),
+              ),
+            ),
           );
       })
       .catch(() => {
@@ -375,8 +397,39 @@ export function Provider({ children }: { children: React.ReactNode }) {
         );
       })
       .finally(() => load(true));
-    history.replaceState({ level: 0 }, "");
-    const pop = () => nav((v) => v.slice(0, history.state?.level ?? 0));
+    // A reload dismisses nested sheets. Unwind their old history entries so
+    // Android Back still returns to Chats in a single gesture.
+    const landing = location.hash === "#chat" ? 1 : 0;
+    const savedLevel = history.state?.level;
+    if (
+      Number.isInteger(savedLevel) &&
+      savedLevel > landing &&
+      savedLevel < history.length
+    ) {
+      history.go(landing - savedLevel);
+    } else if (landing === 1) {
+      if (!history.state?.level) {
+        history.replaceState(
+          { level: 0 },
+          "",
+          location.pathname + location.search,
+        );
+        history.pushState({ level: 1 }, "", "#chat");
+      } else history.replaceState({ level: 1 }, "");
+    } else history.replaceState({ level: 0 }, "");
+    const pop = () => {
+      if (returning.current) {
+        returning.current = false;
+        history.replaceState({ level: 1 }, "", "#chat");
+        return;
+      }
+      const level = history.state?.level ?? 0;
+      nav((v) =>
+        level === 1 && location.hash === "#chat"
+          ? [{ name: "chat" }]
+          : v.slice(0, level),
+      );
+    };
     window.addEventListener("popstate", pop);
     return () => {
       window.clearTimeout(focusTimer.current);
@@ -414,17 +467,27 @@ export function Provider({ children }: { children: React.ReactNode }) {
       document.querySelectorAll("audio").forEach((el) => el.pause());
     const v = { name, value };
     if (!replace || !views.length)
-      history.pushState({ level: views.length + 1 }, "");
+      history.pushState(
+        { level: views.length + 1 },
+        "",
+        name === "chat" ? "#chat" : undefined,
+      );
     nav((old) => [...(replace ? old.slice(0, -1) : old), v]);
   };
   function back() {
     if (views.length) history.back();
   }
   function home() {
-    if (views.length) {
-      history.go(-views.length);
-      nav([]);
+    // Feature actions (reply, send, jump) always return to the conversation.
+    if (!views.length) {
+      go("chat");
+      return;
     }
+    if (views.length > 1) {
+      returning.current = true;
+      history.go(1 - views.length);
+    } else history.replaceState({ level: 1 }, "", "#chat");
+    nav([{ name: "chat" }]);
   }
   function jump(key: string) {
     home();
@@ -556,7 +619,8 @@ export function Provider({ children }: { children: React.ReactNode }) {
         edit,
         send,
         call,
-        view: views.at(-1) ?? { name: "chat" },
+        root: views[0]?.name ?? "inbox",
+        view: views.at(-1) ?? { name: "inbox" },
         go,
         back,
         home,

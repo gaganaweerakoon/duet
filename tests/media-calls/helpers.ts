@@ -5,7 +5,7 @@ export const tap = (page: Page, name: string | RegExp) =>
   button(page, name).tap();
 export async function start(page: Page) {
   page.setDefaultTimeout(15000);
-  await page.goto("/");
+  await page.goto("/#chat");
   await expect(page.locator("#message")).toBeVisible();
 }
 export async function upload(

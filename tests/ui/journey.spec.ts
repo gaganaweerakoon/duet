@@ -23,7 +23,7 @@ test("edit, change appearance, reload, find, schedule, cancel and reset", async 
     });
   }
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto("/");
+  await page.goto("/#chat");
   await expect(page.locator(".chatbar img")).toBeVisible();
   await expect(page.getByText("Today")).toBeInViewport();
   await capture("chat-compact");
@@ -93,14 +93,17 @@ test("edit, change appearance, reload, find, schedule, cancel and reset", async 
   await tap("Cancel message");
   await expect(page.getByText("No messages scheduled.")).toBeVisible();
   await page.goBack();
-  await tap("Menu");
+  await tap("Back to chats");
   await tap("Settings");
   await tap("Reset prototype");
   await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
   await tap("Reset prototype");
   await expect(page.locator(".chatbar")).toContainText("Mira");
   await expect(page.locator("html")).toHaveAttribute("data-accent", "Mint");
-  await expect(page.locator(".thread")).toHaveCSS("background-image", "none");
+  await expect(page.locator(".thread")).toHaveCSS(
+    "background-image",
+    /stars-flowers.svg/,
+  );
   await page.reload();
   await expect(page.locator(".chatbar")).toContainText("Mira");
   await expect(page.locator("html")).not.toHaveClass(/dark/);

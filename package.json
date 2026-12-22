@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "start": "npm run build && node server/start.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "playwright test"

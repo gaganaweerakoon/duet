@@ -11,61 +11,70 @@
 .us-mood {
   padding: 18px 18px 4px;
 }
-.us-gestures {
-  padding-block: clamp(18px, 3.8dvh, 36px);
-}
-.us-gestures span {
-  width: clamp(50px, 8.2dvh, 66px);
-  aspect-ratio: 1;
+.shared-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-bottom: 16px;
 }
 .us-row {
-  min-height: clamp(63px, 10dvh, 88px);
+  position: relative;
+  text-align: left;
+  background: var(--card);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
 }
-@media (max-height: 690px) {
-  .us-home {
-    padding-inline: 12px;
-  }
-  .us-mood {
-    padding: 12px 15px 0;
-  }
-  .us-gestures {
-    padding-block: 15px;
-  }
+.us-row > span {
+  max-width: 100%;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .us-gift[data-motion="pulse"] {
-    animation: us-pulse 0.72s ease-in-out;
-  }
-  .us-gift[data-motion="squeeze"] {
-    animation: us-squeeze 0.68s ease-in-out;
-  }
-  .us-gift[data-motion="float"] {
-    animation: us-float 0.65s ease-out;
-  }
+.us-row > svg,
+.us-row > img {
+  position: absolute;
+  top: 14px;
+  right: 12px;
 }
-@keyframes us-pulse {
-  20%,
-  65% {
-    transform: scale(1.18);
-  }
-  45% {
-    transform: scale(0.95);
-  }
+.us-row > svg.lucide {
+  width: 15px;
+  top: 23px;
 }
-@keyframes us-squeeze {
-  35% {
-    transform: scale(0.8, 1.1) rotate(-7deg);
-  }
-  72% {
-    transform: scale(1.1, 0.94) rotate(5deg);
-  }
+.us-row:has(img, svg.size-10) > svg.lucide {
+  display: none;
 }
-@keyframes us-float {
-  45% {
-    transform: translateY(-14px) rotate(12deg) scale(1.1);
-  }
+.tool-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+  margin-top: 4px;
 }
-
+.tool-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 14px;
+  background: #ffe0e8;
+  color: #8b345a;
+}
+.us-row:nth-child(2) .tool-icon {
+  background: #e7e0ff;
+  color: #624ba1;
+}
+.us-row:nth-child(3) .tool-icon {
+  background: #ffebc6;
+  color: #81531c;
+}
+.us-row:nth-child(4) .tool-icon {
+  background: var(--outgoing);
+  color: var(--primary);
+}
 .experiences textarea.us-note-field {
   min-height: 82px;
   max-height: clamp(96px, 30dvh, 230px);
