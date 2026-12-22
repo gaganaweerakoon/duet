@@ -77,6 +77,10 @@ export class Controller {
         upload(this.api, this.paired().key, blob, signal),
       download: (file, signal) =>
         download(this.api, this.paired().key, file, signal),
+      iceServers: async () => {
+        this.paired();
+        return (await this.api("ice")).servers;
+      },
       removeFile: async (file) => {
         this.paired();
         await this.api("remove", { file });

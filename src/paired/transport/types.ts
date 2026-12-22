@@ -35,5 +35,6 @@ export type Pair = {
   now(): number;
   upload(blob: Blob, signal?: AbortSignal): Promise<FileRef>;
   download(ref: FileRef, signal?: AbortSignal): Promise<Blob>;
+  iceServers(): Promise<RTCIceServer[]>;
   removeFile(ref: FileRef): Promise<void>;
 };

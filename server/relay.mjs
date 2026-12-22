@@ -62,12 +62,13 @@ function admit(addr, now) {
   }
   guard(++slot.n <= 900, 429);
 }
-async function handle(req, db, now) {
+async function handle(req, db, now, env) {
   const url = new URL(req.url),
     op = url.pathname.slice("/api/v3/".length);
   guard(
     !url.search &&
       [
+        "ice",
         "create",
         "join",
         "sync",
@@ -238,6 +239,10 @@ async function handle(req, db, now) {
     };
   }
   guard(p.member, 409);
+  if (op === "ice") {
+    await limit("ice:" + key, 12);
+    return { servers: await iceServers(env, now) };
+  }
   if (op === "send") {
     const { event, ttl, box } = body;
     guard(
@@ -272,11 +277,11 @@ async function handle(req, db, now) {
   }
   return files(q, op, body, id, side, now, limit);
 }
-export async function relay(req, db, now = Date.now()) {
+export async function relay(req, db, now = Date.now(), env = {}) {
   let status = 200,
     result;
   try {
-    result = await handle(req, db, now);
+    result = await handle(req, db, now, env);
   } catch (e) {
     status = typeof e === "number" ? e : 503;
     result = { error: "Request unavailable" };
@@ -399,4 +404,48 @@ async function files(q, op, body, id, side, now, limit) {
       409,
     );
   return { complete: true };
+}
+
+// Standard coturn REST shared-secret credentials. The long-lived secret
+// stays in the runtime environment, never in the app or the database.
+async function iceServers(env, now) {
+  const list = (value, pattern) =>
+    String(value)
+      .split(",")
+      .map((x) => x.trim())
+      .filter((x) => pattern.test(x))
+      .slice(0, 4);
+  const stun = list(
+    env.DUET_STUN_URLS ?? "stun:stun.cloudflare.com:3478",
+    /^stuns?:[\w.-]+(?::\d{1,5})?$/,
+  );
+  const turn = list(
+    env.DUET_TURN_URLS ?? "",
+    /^turns?:[\w.-]+(?::\d{1,5})?(?:\?transport=(?:udp|tcp))?$/,
+  );
+  const servers = stun.length ? [{ urls: stun }] : [];
+  if (
+    turn.length &&
+    typeof env.DUET_TURN_SECRET === "string" &&
+    env.DUET_TURN_SECRET.length >= 32
+  ) {
+    const username = Math.floor(now / 1000 + 600) + ":" + crypto.randomUUID();
+    const text = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      text.encode(env.DUET_TURN_SECRET),
+      { name: "HMAC", hash: "SHA-1" },
+      false,
+      ["sign"],
+    );
+    const credential = btoa(
+      String.fromCharCode(
+        ...new Uint8Array(
+          await crypto.subtle.sign("HMAC", key, text.encode(username)),
+        ),
+      ),
+    );
+    servers.push({ urls: turn, username, credential });
+  }
+  return servers;
 }

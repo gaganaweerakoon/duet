@@ -41,6 +41,7 @@ type Results = {
   sync: Sync;
   send: { seq: number; at: number };
   unpair: { revoked: boolean };
+  ice: { servers: RTCIceServer[] };
   begin: { parts: number };
   put: { stored: boolean };
   finish: { complete: boolean };

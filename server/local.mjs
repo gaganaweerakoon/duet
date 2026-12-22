@@ -97,7 +97,7 @@ export function createRelay() {
         db ??= database(
           process.env.DUET_DB || resolve(homedir(), ".duet", "pairs.sqlite"),
         );
-        const response = await relay(request, db);
+        const response = await relay(request, db, Date.now(), process.env);
         res.writeHead(response.status, Object.fromEntries(response.headers));
         res.end(await response.text());
       } catch {

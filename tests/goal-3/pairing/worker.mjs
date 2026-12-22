@@ -14,6 +14,7 @@ const mf = new Miniflare({
   compatibilityDate: "2025-09-01",
   d1Databases: ["DB"],
   host: "127.0.0.1",
+  https: !!process.env.DUET_WORKER_BROWSER,
   outboundService: () => new Response(null, { status: 403 }),
 });
 try {
@@ -106,6 +107,10 @@ try {
   console.log(
     "PASS Worker static files, byte ranges, isolated routes, D1 migrations, device auth, event replay, file round trip and cascading revocation.",
   );
+  if (process.env.DUET_WORKER_BROWSER) {
+    const { checkBrowser } = await import("./worker-browser.mjs");
+    await checkBrowser((await mf.ready).href);
+  }
 } finally {
   await mf.dispose();
 }
