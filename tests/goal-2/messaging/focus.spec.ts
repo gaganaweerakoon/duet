@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { bubble, click, field, log, pair, send, test } from "./peers";
+import { bubble, log, pair, send, test } from "./peers";
 
 // The headless shell always reports focused. Use full Chromium for real tab focus.
 test.use({ channel: "chromium" });

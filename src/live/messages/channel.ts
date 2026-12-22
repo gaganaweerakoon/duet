@@ -86,6 +86,7 @@ export function openChannel(
   }
   peer.pc.addEventListener("connectionstatechange", wake, options);
   window.addEventListener("online", wake, options);
+  window.addEventListener("offline", wake, options);
   document.addEventListener("visibilitychange", wake, options);
   return {
     send,

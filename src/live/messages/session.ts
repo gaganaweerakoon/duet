@@ -25,6 +25,7 @@ export class Conversation {
   mode: Mode = "checking";
   online = false;
   warning = "";
+  draft = "";
   incoming = "";
   request?: { id: string; thread: Thread; job: Job };
   private listeners = new Set<() => void>();
@@ -32,8 +33,8 @@ export class Conversation {
   private clock = 0;
   private peer?: Peer;
   private channel?: ReturnType<typeof openChannel>;
-  private seen = new Map<string, boolean>();
-  private granted = "";
+  private seen = new Map<string, "ack" | "reject" | "prior">();
+  private grants = new Set<string>();
   private timer = 0;
   private incomingTimer = 0;
   private outgoingTimer = 0;
@@ -83,6 +84,7 @@ export class Conversation {
 
   bind(peer: Peer, stopTyping: () => void) {
     this.disconnect();
+    this.draft = "";
     this.thread = empty();
     this.clock = 0;
     this.mode = "checking";
@@ -121,10 +123,15 @@ export class Conversation {
   clear() {
     if (this.request) this.withdraw();
     if (this.incoming) this.answer(false);
+    for (const { op } of this.thread.jobs) {
+      if (op.kind === "post" && op.permit)
+        this.channel?.send({ kind: "withdraw", id: op.permit });
+    }
     this.resetConsent();
     window.clearTimeout(this.timer);
     // Keep only session IDs in the deduplication map until disconnect.
     this.thread = empty();
+    this.draft = "";
     this.warning = "";
     this.history.clear();
     this.notify();
@@ -169,7 +176,9 @@ export class Conversation {
       return this.report("This peer needs the Live messaging extension.");
     if (
       reply &&
-      !this.thread.rows.some((r) => r.id === reply && !r.deleted && !r.basic)
+      !this.thread.rows.some(
+        (r) => r.id === reply && !r.deleted && !r.basic && !r.archived,
+      )
     )
       return this.report("That message is no longer available.");
     if (!this.online)
@@ -195,7 +204,13 @@ export class Conversation {
       | { kind: "reaction"; emoji: string },
   ) {
     const row = this.thread.rows.find((r) => r.id === target);
-    if (!row || row.deleted || row.basic || this.mode !== "ready")
+    if (
+      !row ||
+      row.deleted ||
+      row.basic ||
+      row.archived ||
+      this.mode !== "ready"
+    )
       return this.report("Action unavailable for this message.");
     if (action.kind === "edit" && !validText(action.text))
       return this.report("Enter 1–4,000 characters.");
@@ -229,6 +244,7 @@ export class Conversation {
   }
   cancel(thread: Thread, job: Job) {
     if (this.request?.job === job) this.withdraw();
+    if (this.warning.startsWith("Queued.")) this.warning = "";
     if (thread === this.thread && job.op.kind === "post" && job.op.permit)
       this.channel?.send({ kind: "withdraw", id: job.op.permit });
     thread.jobs = thread.jobs.filter((j) => j !== job);
@@ -323,7 +339,13 @@ export class Conversation {
         return;
       if (job.op.kind !== "post") apply(this.thread, job.op, true);
       this.thread.jobs = this.thread.jobs.filter((j) => j !== job);
-    } else if (!row?.own || !!row.basic !== basic || row.status === "queued")
+    } else if (
+      !row?.own ||
+      !!row.basic !== basic ||
+      row.status === "queued" ||
+      row.status === "read" ||
+      (!read && row.status === "delivered")
+    )
       return;
     if (row?.own && row.status !== "read")
       row.status = read ? "read" : "delivered";
@@ -339,7 +361,7 @@ export class Conversation {
     if (existing?.own || (existing && !existing.basic)) return;
     if (!existing) {
       if (!this.room() || this.seen.size >= 4096) return;
-      this.seen.set(f.id, false);
+      this.seen.set(f.id, "reject");
       this.thread.rows.push({
         id: f.id,
         text: f.text,
@@ -369,6 +391,15 @@ export class Conversation {
     switch (f.kind) {
       case "hello":
         return;
+      case "prior": {
+        const job = this.thread.jobs.find((j) => j.op.id === f.id);
+        const row = this.row(f.id);
+        if (job?.sent && job.op.kind === "post" && job.op.permit && row?.own) {
+          row.archived = true;
+          this.receipt(f.id);
+        }
+        return;
+      }
       case "ack":
       case "read":
         this.receipt(f.id, f.kind === "read");
@@ -377,7 +408,7 @@ export class Conversation {
         const job = this.thread.jobs.find(
           (j) => j.op.id === f.id && !j.basic && j.sent,
         );
-        if (job)
+        if (job && !job.failed)
           this.fail(
             job,
             "Peer could not accept this operation. Check the message or storage limit.",
@@ -394,8 +425,8 @@ export class Conversation {
     if (!("clock" in f)) return;
     const known = this.seen.get(f.id);
     if (known !== undefined) {
-      this.channel?.send({ kind: known ? "ack" : "reject", id: f.id });
-      if (known && this.row(f.id)?.readSent)
+      this.channel?.send({ kind: known, id: f.id });
+      if (known === "ack" && this.row(f.id)?.readSent)
         this.channel?.send({ kind: "read", id: f.id });
       return;
     }
@@ -414,17 +445,20 @@ export class Conversation {
       const prior = this.archived
         .flatMap((t) => t.rows)
         .find((r) => r.id === f.id);
-      if (f.permit && f.permit !== this.granted) {
+      if (f.permit && !this.grants.has(f.permit)) {
         this.channel?.send({ kind: "reject", id: f.id });
         return;
       }
-      if (f.permit) this.granted = "";
+      if (f.permit) this.grants.delete(f.permit);
       // If the original ACK was lost, explicit resumption may refer to a
       // saved copy. Acknowledge its receipt without adding a second row.
-      if (prior)
-        accepted =
-          !!f.permit && !prior.own && !prior.deleted && prior.text === f.text;
-      else if (this.room()) {
+      if (prior) {
+        if (f.permit && !prior.own && !prior.deleted && prior.text === f.text) {
+          this.seen.set(f.id, "prior");
+          this.channel?.send({ kind: "prior", id: f.id });
+          return;
+        }
+      } else if (this.room()) {
         const { id, clock, text, reply } = f;
         this.thread.rows.push({
           id,
@@ -438,7 +472,7 @@ export class Conversation {
         accepted = true;
       }
     } else accepted = apply(this.thread, f, false);
-    this.seen.set(f.id, accepted);
+    this.seen.set(f.id, accepted ? "ack" : "reject");
     this.channel?.send({ kind: accepted ? "ack" : "reject", id: f.id });
     if (accepted) this.changed();
   }
@@ -448,6 +482,9 @@ export class Conversation {
   ask(thread: Thread, job: Job) {
     if (
       !this.keeping ||
+      !!this.history.error ||
+      this.history.saving ||
+      (job.basic && job.sent) ||
       !this.archived.includes(thread) ||
       !thread.jobs.includes(job) ||
       job.op.kind !== "post" ||
@@ -480,7 +517,7 @@ export class Conversation {
       })
     )
       return this.report("No connection. The request was not answered.");
-    if (yes) this.granted = this.incoming;
+    if (yes) this.grants.add(this.incoming);
     this.incoming = "";
     window.clearTimeout(this.incomingTimer);
     this.notify();
@@ -488,7 +525,8 @@ export class Conversation {
   private resetConsent() {
     window.clearTimeout(this.incomingTimer);
     window.clearTimeout(this.outgoingTimer);
-    this.granted = this.incoming = "";
+    this.grants.clear();
+    this.incoming = "";
     this.request = undefined;
   }
   private consent(kind: string, id: string) {
@@ -499,7 +537,7 @@ export class Conversation {
         return;
       }
       this.consentIds.add(id);
-      if (this.incoming || this.granted) {
+      if (this.incoming || this.grants.size >= MAX_QUEUE) {
         this.channel?.send({ kind: "decline", id });
         return;
       }
@@ -509,8 +547,11 @@ export class Conversation {
         this.notify();
       }, CONSENT_TIME);
     } else if (kind === "withdraw") {
-      if (this.incoming === id) this.incoming = "";
-      if (this.granted === id) this.granted = "";
+      if (this.incoming === id) {
+        this.incoming = "";
+        window.clearTimeout(this.incomingTimer);
+      }
+      this.grants.delete(id);
     } else if (this.request?.id === id) {
       const { thread, job } = this.request;
       this.request = undefined;
@@ -519,8 +560,17 @@ export class Conversation {
         return this.report(
           "Partner declined. The saved item is still on this device.",
         );
-      if (job.op.kind !== "post" || !this.keeping || !thread.jobs.includes(job))
-        return;
+      if (
+        job.op.kind !== "post" ||
+        !this.keeping ||
+        !thread.jobs.includes(job) ||
+        this.history.error
+      ) {
+        this.channel?.send({ kind: "withdraw", id });
+        return this.report(
+          "Saved send is still locked. Check storage and try again.",
+        );
+      }
       const op: Post = {
         ...job.op,
         clock: ++this.clock,

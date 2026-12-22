@@ -6,10 +6,6 @@ export const click = (p: Page, name: string | RegExp) =>
   button(p, name).click();
 export const field = (p: Page) => p.getByLabel("Live message", { exact: true });
 export const log = (p: Page) => p.getByRole("log");
-export const item = (p: Page, text: string) =>
-  log(p)
-    .locator("[data-row]")
-    .filter({ has: p.locator(".body-text").getByText(text, { exact: true }) });
 export const bubble = (p: Page, text: string) =>
   log(p)
     .getByText(text, { exact: true })

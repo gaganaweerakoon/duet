@@ -22,6 +22,7 @@ export type Control =
   | { kind: "hello"; id: string; echo?: string }
   | {
       kind:
+        | "prior"
         | "ack"
         | "read"
         | "reject"
@@ -68,6 +69,7 @@ export function decode(data: unknown): Frame | null {
   switch (kind) {
     case "hello":
       return echo === undefined || uuid(echo) ? { kind, id, echo } : null;
+    case "prior":
     case "ack":
     case "read":
     case "reject":
@@ -122,6 +124,7 @@ export type Row = Stamp & {
   own: boolean;
   reply?: string;
   basic?: boolean;
+  archived?: boolean;
   status?: Receipt;
   deleted?: boolean;
   edited?: Stamp;
@@ -161,6 +164,7 @@ export function apply(thread: Thread, op: Change, own: boolean) {
   if (
     !row ||
     row.basic ||
+    row.archived ||
     ((op.kind === "edit" || op.kind === "delete") && row.own !== own)
   )
     return false;
@@ -174,6 +178,10 @@ export function apply(thread: Thread, op: Change, own: boolean) {
       }
       break;
     case "delete":
+      // Pending edits must not retain or re-send deleted content.
+      thread.jobs = thread.jobs.filter(
+        (j) => !("target" in j.op) || j.op.target !== row.id,
+      );
       row.deleted = true;
       row.text = "";
       delete row.reply;

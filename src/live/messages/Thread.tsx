@@ -33,6 +33,7 @@ function links(text: string) {
   });
 }
 export function status(row: Row) {
+  if (row.archived) return "Delivered previously";
   if (row.status === "read") return "Delivered · Read";
   if (row.status === "delivered") return "Delivered";
   if (row.status === "sent") return "Sent";
@@ -102,6 +103,12 @@ export function Thread({
         .map((row) => [row.id, row]),
     );
     if (!unread.size) return;
+    const elements = new Map<string, HTMLElement>();
+    for (const node of el.querySelectorAll<HTMLElement>("[data-row]")) {
+      const id = node.dataset.row;
+      const body = node.querySelector<HTMLElement>(".body-text");
+      if (id && body && unread.has(id)) elements.set(id, body);
+    }
     let frame = 0,
       timer = 0;
     function check() {
@@ -113,9 +120,7 @@ export function Thread({
         return;
       const box = el.getBoundingClientRect();
       for (const [id, row] of unread) {
-        const item = el.querySelector<HTMLElement>(
-          '[data-row="' + id + '"] .body-text',
-        );
+        const item = elements.get(id);
         if (!item) continue;
         const rect = item.getBoundingClientRect();
         const top = Math.max(rect.top, box.top, 0);
@@ -143,7 +148,7 @@ export function Thread({
       root: el,
       threshold: [0, 0.6, 1],
     });
-    el.querySelectorAll(".body-text").forEach((item) => observer.observe(item));
+    elements.forEach((item) => observer.observe(item));
     const events = new AbortController(),
       options = { signal: events.signal };
     window.addEventListener("focus", schedule, options);
@@ -186,7 +191,11 @@ export function Thread({
       >
         <p className="caption text-center">
           {chat.keeping
-            ? "Local history enabled"
+            ? chat.history.error
+              ? "History save failed"
+              : chat.history.saving
+                ? "Saving locally…"
+                : "Local history enabled"
             : "Direct session · Leaving clears this chat"}
         </p>
         {rows.map((m) => {

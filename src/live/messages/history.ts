@@ -1,9 +1,59 @@
 import { createStore, get, update } from "idb-keyval";
-import { MAX_QUEUE, MAX_ROWS, uid, type Thread } from "./protocol";
+import {
+  MAX_QUEUE,
+  MAX_ROWS,
+  uid,
+  decode,
+  encode,
+  validText,
+  type Thread,
+} from "./protocol";
 
 const store = createStore("duet-live-v1", "local");
 const key = "conversations";
 type Snapshot = { revision: string; threads: Thread[] };
+
+// Stored data can be stale or damaged. Validate everything rendered from an
+// archive and reconstruct queued operations through the same wire decoder.
+function checkArchive(threads: Thread[]) {
+  let rows = 0,
+    jobs = 0;
+  if (!Array.isArray(threads) || threads.length > MAX_QUEUE + MAX_ROWS)
+    throw Error();
+  for (const t of threads) {
+    if (
+      !t ||
+      typeof t.id !== "string" ||
+      !Number.isFinite(t.at) ||
+      !Array.isArray(t.rows) ||
+      !Array.isArray(t.jobs)
+    )
+      throw Error();
+    rows += t.rows.length;
+    jobs += t.jobs.length;
+    if (rows > MAX_ROWS || jobs > MAX_QUEUE) throw Error();
+    for (const r of t.rows) {
+      if (
+        typeof r.id !== "string" ||
+        typeof r.own !== "boolean" ||
+        (r.deleted ? r.text !== "" : !validText(r.text))
+      )
+        throw Error();
+    }
+    for (const j of t.jobs) {
+      const op = decode(encode(j.op));
+      if (
+        !op ||
+        !("clock" in op) ||
+        !Number.isSafeInteger(j.due) ||
+        j.due < 0 ||
+        (j.reason !== undefined && typeof j.reason !== "string")
+      )
+        throw Error();
+      j.op = op;
+    }
+  }
+}
 
 // Single writer per revision. A stale tab must not silently undo a clear
 // or replace newer history. Coalesce changes while a write is outstanding.
@@ -15,15 +65,24 @@ export class History {
   private revision?: string;
   private dirty = false;
   private blocked = false;
+  private corrupt = false;
 
   constructor(private notify: () => void) {}
   async load() {
     try {
       const value = await get<Snapshot>(key, store);
       if (value) {
-        if (!Array.isArray(value.threads) || !value.revision) throw Error();
-        this.threads = value.threads;
+        if (typeof value.revision !== "string" || !value.revision)
+          throw Error();
         this.revision = value.revision;
+        try {
+          checkArchive(value.threads);
+          this.threads = value.threads;
+        } catch {
+          this.corrupt = true;
+          this.error =
+            "Saved history is unreadable. Clear live data to start again.";
+        }
       }
     } catch {
       this.blocked = true;
@@ -35,6 +94,9 @@ export class History {
     }
   }
   get available() {
+    return this.canClear && !this.corrupt;
+  }
+  get canClear() {
     return !this.loading && !this.blocked;
   }
   get jobs() {
@@ -92,6 +154,7 @@ export class History {
     return true;
   }
   clear() {
+    this.corrupt = false;
     this.threads = [];
     void this.save();
   }

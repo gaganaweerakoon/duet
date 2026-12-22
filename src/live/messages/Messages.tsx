@@ -16,13 +16,7 @@ import { Button } from "../../components/ui/button";
 import { Textarea } from "../../components/ui/textarea";
 import { IconButton } from "../../common";
 import { Thread, summary } from "./Thread";
-import {
-  emojis,
-  LIMIT,
-  type Job,
-  type Row,
-  type Thread as Data,
-} from "./protocol";
+import { emojis, LIMIT, type Job, type Thread as Data } from "./protocol";
 import type { Conversation } from "./session";
 
 type View =
@@ -78,11 +72,15 @@ export function Messages({
   const [date, setDate] = useState(dateInput);
   const [previous, confirm] = useState<{ thread: Data; job: Job }>();
   const input = useRef<HTMLTextAreaElement>(null);
+  const focusComposer = useRef(false);
   const { rows, jobs, pin } = chat.thread,
     h = chat.history;
   const selectedRow = rows.find((r) => r.id === selected);
   const reference = rows.find((r) => r.id === (edit?.id || reply));
   const text = edit ? edit.text : draft;
+  useEffect(() => {
+    if (open) chat.draft = text;
+  }, [open, chat, text]);
   const ready = chat.mode === "ready";
   const waiting = useRef<{ id: string; text: string } | undefined>(undefined);
   const [archiveQuery, filter] = useState("");
@@ -95,8 +93,8 @@ export function Messages({
     chat.report("");
   }
   function compose() {
+    focusComposer.current = true;
     close();
-    window.requestAnimationFrame(() => input.current?.focus());
   }
   function reset() {
     write("");
@@ -201,9 +199,19 @@ export function Messages({
         {current && (!job.due || job.failed) && (
           <Button onClick={() => chat.retry(job)}>Retry now</Button>
         )}
-        {!current && job.op.kind === "post" && (
+        {!current && job.op.kind === "post" && job.basic && job.sent && (
+          <p>Basic chat cannot retry this message on another channel.</p>
+        )}
+        {!current && job.op.kind === "post" && !(job.basic && job.sent) && (
           <Button
-            disabled={!open || !ready || !chat.keeping || !!chat.request}
+            disabled={
+              !open ||
+              !ready ||
+              !chat.keeping ||
+              !!chat.request ||
+              !!h.error ||
+              h.saving
+            }
             onClick={() => {
               confirm({ thread, job });
               show("confirm");
@@ -254,6 +262,7 @@ export function Messages({
           />
           {children}
           {(!ready ||
+            !chat.connected ||
             chat.warning ||
             h.error ||
             chat.incoming ||
@@ -262,6 +271,9 @@ export function Messages({
             pending > 0) && (
             <div className="px-3 max-h-32 overflow-auto shrink-0 text-sm">
               {!view && basicNotice}
+              {!chat.connected && (
+                <p role="status">Connection paused · sends will wait</p>
+              )}
               {!view && chat.warning && <p role="alert">{chat.warning}</p>}
               {!view && h.error && storageInfo}
               {chat.incoming && (
@@ -369,6 +381,12 @@ export function Messages({
       ) : (
         <div className="px-4 pb-2">
           {!view && storageInfo}
+          {chat.draft && (
+            <details>
+              <summary>Unsent draft · copy before restarting</summary>
+              <Textarea aria-label="Unsent draft" readOnly value={chat.draft} />
+            </details>
+          )}
           <Button variant="outline" onClick={() => show("history")}>
             Local history{pending ? " · " + pending + " pending" : ""}
           </Button>
@@ -383,6 +401,13 @@ export function Messages({
         >
           <DialogContent
             aria-describedby={undefined}
+            onCloseAutoFocus={(e) => {
+              if (focusComposer.current) {
+                focusComposer.current = false;
+                e.preventDefault();
+                input.current?.focus();
+              }
+            }}
             className="max-h-[min(85dvh,var(--app-height))] overflow-auto bg-card gap-3 break-words"
           >
             <DialogHeader>
@@ -402,7 +427,13 @@ export function Messages({
                 </Button>
                 <Button
                   variant="outline"
-                  disabled={!ready || !draft.trim() || !!edit}
+                  disabled={
+                    !ready ||
+                    !draft.trim() ||
+                    !!edit ||
+                    (!!waiting.current &&
+                      jobs.some((j) => j.op.id === waiting.current?.id))
+                  }
                   onClick={() => {
                     setDate(dateInput());
                     show("schedule");
@@ -434,7 +465,7 @@ export function Messages({
                 {open &&
                   (chat.keeping ? (
                     <p>
-                      {h.error
+                      {h.error || h.saving
                         ? "Local history requested"
                         : "Local history enabled for this session"}
                     </p>
@@ -455,7 +486,11 @@ export function Messages({
                     this session and review the recipient.
                   </p>
                 )}
-                {!chat.archived.length && <p>No earlier chats saved.</p>}
+                {h.loading && <p role="status">Reading local history…</p>}
+                {!h.loading &&
+                  !h.saving &&
+                  !h.error &&
+                  !chat.archived.length && <p>No earlier chats saved.</p>}
                 {chat.archived.length > 0 && (
                   <input
                     className="border rounded p-2"
@@ -483,7 +518,7 @@ export function Messages({
                 ))}
                 <Button
                   variant="destructive"
-                  disabled={h.loading}
+                  disabled={!h.canClear}
                   onClick={() => show("clear")}
                 >
                   Clear live data
@@ -513,7 +548,7 @@ export function Messages({
             )}
             {view === "confirm" && previous && (
               <>
-                <p className="line-clamp-3 break-all">
+                <p className="whitespace-pre-wrap break-all">
                   {pendingText(previous.job)}
                 </p>
                 <p>
@@ -559,7 +594,12 @@ export function Messages({
                 </p>
                 <Button
                   disabled={!date || !ready}
-                  onClick={() => submit(+new Date(date))}
+                  onClick={() => {
+                    const due = +new Date(date);
+                    if (!Number.isFinite(due) || due <= Date.now())
+                      chat.report("Choose a future time.");
+                    else submit(due);
+                  }}
                 >
                   Schedule send
                 </Button>
@@ -603,7 +643,11 @@ export function Messages({
             {view === "actions" && selectedRow && (
               <>
                 <p className="line-clamp-3 break-all">{summary(selectedRow)}</p>
-                {selectedRow.basic || !ready ? (
+                {selectedRow.archived ? (
+                  <p>
+                    Delivered in an earlier session. Changes are unavailable.
+                  </p>
+                ) : selectedRow.basic || !ready ? (
                   <p>
                     This message used basic chat. Shared actions are
                     unavailable.
