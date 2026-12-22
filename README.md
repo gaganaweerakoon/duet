@@ -6,7 +6,7 @@ A mobile web prototype for one private conversation. The initial thread uses a s
 
 Use current Chrome on HTTPS on both phones. For a quick desktop test, use two browser profiles at the same localhost preview. Use test data and a trusted Wi-Fi network that allows direct connections between clients.
 
-1. On both devices open **Menu → Live chat**. Keep the pages open.
+1. On both devices open **Chats → Live chat**. Keep the pages open.
 2. On A tap **Create invite**. Copy the entire code and share it privately with B.
 3. On B choose **Join with code**, paste the invitation and tap **Create answer**. Send the new code privately back to A.
 4. On A paste the answer into **Answer code** and tap **Connect**. Both headers should read **Connected · Direct**.
@@ -16,7 +16,7 @@ This is a direct WebRTC session. There is no signaling service, STUN or TURN rel
 
 ## Trying the local demo on Android
 
-Open the app in Chrome on Android using an HTTPS deployment. Use **Add to Home screen** to try a full-height launch.
+Open the app in Chrome on Android using an HTTPS deployment. Use **Add to Home screen** to try a full-height launch. On Chats, select the conversation marked Demo. Back returns to Chats, where the bottom tabs open Calls, Us and Settings. The direct link `/#chat` opens the demo conversation.
 
 | Try this | Result |
 | --- | --- |
@@ -24,13 +24,15 @@ Open the app in Chrome on Android using an HTTPS deployment. Use **Add to Home s
 | Swipe across a message | Quote the message in your next reply. |
 | Hold a message | React, reply, copy, pin, edit your own text or delete. |
 | Hold Send while composing | Pick a date and time. Find upcoming messages in the three-dot menu. |
-| Tap + | Choose samples, import a test file or sticker, send a GIF or draw. |
+| Tap the sticker icon in the message field | Search stickers or import a local sticker. |
+| Tap + | Choose samples, import a test file, send a GIF or draw. |
 | Hold the microphone | Open the recording controls. You can send sample audio without permission. Tap the mic once to switch to circular video messages. |
-| Tap the heart | Set a mood, send a hug, leave a note, draw, check off a plan or play sample music. |
+| Type /hug or /kiss and press Send | Play a temporary animated gesture with optional vibration. No message is added. In Live chat, both devices need the updated app and an open connection. A hidden tab plays pending gestures on return. |
+| Open the Us tab | Set a mood, leave a note, draw, check off a plan or play sample music. |
 | Tap a call icon | Try mic, camera, output, mirroring and quality controls in a simulated call. |
 | Tap the name or avatar | Change the sample nickname and photo or explore shared media. |
-| Open the three-dot menu | Search, inspect scheduled messages, open calls or simulate offline use. |
-| Open Settings | Select light, dark or OLED, choose a color and wallpaper, or reset the demo. |
+| Open the three-dot menu | Search the conversation, open shared media or inspect scheduled messages. |
+| Open the Settings tab | Choose a theme, wallpaper, offline simulation or reset. Stars & flowers is the default. Plain and photo options are also available. |
 
 ## Local demo boundaries
 
@@ -38,7 +40,7 @@ Use test content only. Messages, preferences, notes, drawings and files are stor
 
 Recording needs a supported browser on HTTPS or localhost. The demo requests access only after you start recording. Camera and attachment controls use the device picker. The offline switch simulates queueing while the page is open. Scheduled items are processed while the app is active or when you reopen it. Sample playback and local drawing work on this device. A deliberate tap on an external link can take you to that site.
 
-To start again, choose **Menu → Settings → Reset prototype** and confirm. This removes locally stored prototype content on this browser.
+To start again, choose **Chats → Settings → Reset prototype** and confirm. This removes locally stored prototype content on this browser.
 
 ## Development
 

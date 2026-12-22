@@ -30,7 +30,7 @@ async function touch(page: Page, locator: Locator, action: "hold" | "swipe") {
 }
 test.beforeEach(async ({ page }) => {
   page.setDefaultTimeout(12000);
-  await page.goto("/");
+  await page.goto("/#chat");
   await expect(page.locator("#message")).toBeVisible();
 });
 
@@ -129,17 +129,20 @@ test("video and incoming call controls plus Android back", async ({
   await expect(p.locator("#message")).toBeEnabled();
   await tap(p, "End call");
   await expect(last(p)).toContainText("Video call");
-  await tap(p, "Menu");
+  await tap(p, "Back to chats");
   await tap(p, "Calls");
   await tap(p, "Try an incoming call");
   await tap(p, "Answer");
   await tap(p, "End call");
+  await tap(p, "Back to chats");
   await tap(p, "Us");
   await back(p);
+  await tap(p, "Open chat with Mira");
   await expect(button(p, "Video call")).toBeVisible();
 });
 
 test("notes, bucket list, drawing and playback", async ({ page: p }) => {
+  await tap(p, "Back to chats");
   await tap(p, "Us");
   await tap(p, /Love notes/);
   await p.getByPlaceholder(/Leave Mira/).fill("Dinner at seven");
@@ -165,7 +168,9 @@ test("notes, bucket list, drawing and playback", async ({ page: p }) => {
   await tap(p, "Send drawing");
   await expect(button(p, "Open Drawing")).toBeVisible({ timeout: 20000 });
   const drawing = button(p, "Open Drawing").locator("img");
-  await expect(drawing).toHaveJSProperty("naturalWidth", 720, { timeout: 15000 });
+  await expect(drawing).toHaveJSProperty("naturalWidth", 720, {
+    timeout: 15000,
+  });
 });
 
 test("small screen, simulated offline, theme and prototype reset", async ({
@@ -179,14 +184,16 @@ test("small screen, simulated offline, theme and prototype reset", async ({
       .locator(".timeline")
       .evaluate((e) => e.scrollWidth === e.clientWidth),
   ).toBeTruthy();
-  await tap(p, "Menu");
+  await tap(p, "Back to chats");
+  await tap(p, "Settings");
   await p.getByRole("switch", { name: "Simulate offline" }).tap();
-  await tap(p, "Close");
+  await tap(p, "Chats");
+  await tap(p, "Open chat with Mira");
   await tap(p, "Send");
   await expect(last(p).locator("[aria-label=queued]")).toHaveCount(1);
   await tap(p, /Tap to reconnect/);
   await expect(last(p).locator("[aria-label=read]")).toHaveCount(1);
-  await tap(p, "Menu");
+  await tap(p, "Back to chats");
   await tap(p, "Settings");
   await tap(p, /Appearance/);
   await tap(p, "OLED black");

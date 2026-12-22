@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 84" stroke="#5292ab" fill="none" stroke-width="1.4" stroke-linecap="round" stroke-opacity=".28">
+ <defs><path id="w" d="M-13 0q6 6 13 0q7 6 13 0M-6 6q6 5 12 0"/></defs>
+ <use href="#w" x="24" y="23"/><use href="#w" x="88" y="65"/>
+ <path d="M72 25h27M76 25a9 9 0 0 1 18 0M82 30h7m-4-23v4M71 13l4 4m24-4-4 4M14 63q6-2 11 4q3-7 10-7M37 53q4-1 7 3q2-5 6-5"/>
+ <circle cx="57" cy="29" r="2"/><circle cx="118" cy="71" r="2"/>
+</svg>

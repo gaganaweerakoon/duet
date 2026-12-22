@@ -386,6 +386,8 @@ export function Live() {
           )}
           <Messages
             chat={chat}
+            pc={peer.current!.pc}
+            inCall={!!call}
             open
             typing={(on) => peer.current?.send({ kind: "typing", on })}
           >

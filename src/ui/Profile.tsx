@@ -21,7 +21,7 @@ import {
   type Msg,
 } from "../model";
 
-function Thumbnail({ message }: { message: Msg }) {
+export function Thumbnail({ message }: { message: Msg }) {
   const { go } = useDuet();
   const src = useSrc(message.src);
   const [failed, setFailed] = useState(false);

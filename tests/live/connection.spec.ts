@@ -3,7 +3,6 @@ const btn = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
 async function enter(p: Page) {
   await p.goto("/");
-  await btn(p, "Menu").click();
   await btn(p, "Live chat").click();
 }
 test("a malformed connection code is rejected without losing the sample chat", async ({
@@ -15,7 +14,7 @@ test("a malformed connection code is rejected without losing the sample chat", a
   await btn(page, "Create answer").click();
   await expect(page.getByRole("alert")).toBeVisible();
   await btn(page, "Leave live chat").click();
-  await expect(btn(page, "Menu")).toBeVisible();
+  await expect(btn(page, "Live chat")).toBeVisible();
 });
 test("two isolated devices exchange messages and media over a real peer connection", async ({
   page: a,
@@ -87,6 +86,24 @@ test("two isolated devices exchange messages and media over a real peer connecti
       await expect(to.getByRole("log").getByText(msg)).toHaveCount(1);
       await expect(from.getByRole("log").getByText(/Delivered/)).toBeVisible();
     }
+    await b.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        value: true,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await a.getByLabel("Live message", { exact: true }).fill("/kiss");
+    await btn(a, "Send live message").click();
+    await expect(a.locator(".gesture.kiss")).toBeVisible();
+    await expect(b.locator(".gesture")).toHaveCount(0);
+    await b.evaluate(() => {
+      Reflect.deleteProperty(document, "hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(b.locator(".gesture.kiss")).toBeVisible();
+    for (const p of [a, b])
+      await expect(p.getByRole("log")).not.toContainText("/kiss");
     await btn(a, "Start live video call").click();
     await expect(btn(b, "Answer")).toBeVisible();
     expect(await b.evaluate(() => "lastStream" in window)).toBe(false);

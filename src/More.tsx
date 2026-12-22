@@ -7,7 +7,6 @@ import { Page, Row, Drawer, Face } from "./common";
 import { Switch } from "@/components/ui/switch";
 import {
   Search,
-  Settings,
   Image,
   Palette,
   LockKeyhole,
@@ -16,8 +15,6 @@ import {
   HardDrive,
   Smartphone,
   PhoneIncoming,
-  PhoneCall,
-  Radio,
   RotateCcw,
   WifiOff,
   MessageCircle,
@@ -27,11 +24,10 @@ import {
 } from "lucide-react";
 
 export function Menu() {
-  const { go, db, patch } = useDuet();
+  const { go, db } = useDuet();
   const open = (s: string) => go(s, undefined, true);
   return (
-    <Drawer title="Duet">
-      <Row title="Live chat" icon={Radio} onClick={() => open("live")} />
+    <Drawer title="Chat options">
       <Row title="Search chat" icon={Search} onClick={() => open("search")} />
       <Row title="Shared media" icon={Image} onClick={() => open("gallery")} />
       <Row
@@ -40,34 +36,6 @@ export function Menu() {
         detail={String(db.schedule.length)}
         onClick={() => open("schedule")}
       />
-      <Row title="Calls" icon={PhoneCall} onClick={() => open("calls")} />
-      <Row title="Settings" icon={Settings} onClick={() => open("settings")} />
-      <div className="mt-3 bg-background rounded-2xl p-4">
-        <div className="flex gap-2 items-center text-primary font-semibold">
-          <img
-            className="size-6"
-            src={
-              db.mode === "light"
-                ? "/brand/symbol-primary.svg"
-                : "/brand/symbol-reverse.svg"
-            }
-            alt=""
-          />
-          Prototype
-        </div>
-        <p className="text-sm text-muted-foreground mt-2">
-          This sample chat stays in your browser. Open Live chat to connect two
-          devices.
-        </p>
-        <div className="flex justify-between mt-4 text-sm items-center">
-          Simulate offline
-          <Switch
-            aria-label="Simulate offline"
-            checked={db.offline}
-            onCheckedChange={(offline) => patch(() => ({ offline }))}
-          />
-        </div>
-      </div>
     </Drawer>
   );
 }
@@ -198,7 +166,7 @@ export function SettingsPanel() {
             alt="Duet"
           />
           <p className="caption">
-            Local UI demo · No real calls, device lock or encryption
+            Sample chat stays on this device. Use Live chat for direct calls.
           </p>
         </div>
       </div>

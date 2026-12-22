@@ -4,7 +4,7 @@ test("search for an older message, jump precisely and dismiss actions with Back"
   page,
 }) => {
   page.setDefaultTimeout(10000);
-  await page.goto("/");
+  await page.goto("/#chat");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Menu").tap();
@@ -40,7 +40,7 @@ test("replace a pin deliberately, cancel once, and remove it with the message", 
   page,
 }) => {
   page.setDefaultTimeout(10000);
-  await page.goto("/");
+  await page.goto("/#chat");
   const tap = (name: string) =>
     page.getByRole("button", { name, exact: true }).tap();
   const first = "Remember this beach?",

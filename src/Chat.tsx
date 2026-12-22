@@ -11,7 +11,8 @@ import {
   Video,
   Phone,
   EllipsisVertical,
-  Heart,
+  ArrowLeft,
+  Sticker,
   Camera,
   Plus,
   Mic,
@@ -31,8 +32,10 @@ import {
 import { IconButton, Face } from "./common";
 import { Textarea } from "./components/ui/textarea";
 import { cn } from "./lib/utils";
-import { useDuet, summary, time, type Msg, picture } from "./model";
+import { useDuet, summary, time, type Msg } from "./model";
 
+import { wallpaperStyle } from "./ui/wallpaper";
+import { command, Suggestions, useGestures } from "./ui/Gestures";
 import "./messaging/thread.css";
 import { Content, LinkCard } from "./messaging/Content";
 import { useTimeline } from "./messaging/useTimeline";
@@ -242,12 +245,23 @@ export function Chat({ mini }: { mini: boolean }) {
   const byId = useMemo(() => new Map(db.msgs.map((m) => [m.id, m])), [db.msgs]);
   const quote = byId.get(editing || reply),
     pin = byId.get(db.pinned);
+  const { fire, effect } = useGestures(view.name === "chat");
   const lastSubmit = useRef(-Infinity);
   const cancel = () => (editing ? selectEdit("") : selectReply(""));
   const submit = () => {
     const text = db.draft.trim();
     if (!text) return;
     lastSubmit.current = performance.now();
+    const gesture = command(text);
+    if (gesture) {
+      if (editing) {
+        toast("Finish editing before sending a gesture");
+        return;
+      }
+      fire(gesture);
+      patch({ draft: "" });
+      return;
+    }
     if (editing) {
       edit(editing, { text, edited: true });
       selectEdit("");
@@ -279,7 +293,7 @@ export function Chat({ mini }: { mini: boolean }) {
     }
   };
   const openLong = () => {
-    if (editing) return;
+    if (editing || command(db.draft)) return;
     if (db.draft.trim()) go("schedule");
     else go("record", round);
   };
@@ -290,20 +304,26 @@ export function Chat({ mini }: { mini: boolean }) {
   });
   return (
     <main className="chat" aria-hidden={inactive} inert={inactive}>
+      {effect}
       <header className="bar chatbar">
+        <IconButton
+          icon={ArrowLeft}
+          label="Back to chats"
+          onClick={data.back}
+        />
         <button
           aria-label="Open profile and shared media"
-          className="flex items-center min-w-0 gap-3 text-left grow"
+          className="flex items-center min-w-0 gap-2 text-left grow"
           onClick={() => go("profile")}
         >
           <span className="relative">
-            <Face />
+            <Face className="size-9" />
             {!db.offline && (
-              <i className="absolute bottom-0 right-0 rounded-full size-[13px] bg-[#28AB6D] border-[2px] border-card" />
+              <i className="absolute bottom-0 right-0 rounded-full size-[11px] bg-[#28AB6D] border-[2px] border-card" />
             )}
           </span>
           <span className="min-w-0">
-            <b className="block truncate font-semibold text-[19px] tracking-tight">
+            <b className="block truncate font-semibold text-base tracking-tight">
               {db.name}
             </b>
             <span
@@ -366,11 +386,7 @@ export function Chat({ mini }: { mini: boolean }) {
       )}
       <div
         className={cn("thread", db.wall !== "Plain" && "with-wall")}
-        style={
-          db.wall !== "Plain"
-            ? { backgroundImage: "url(" + picture(db.wall) + ")" }
-            : {}
-        }
+        style={wallpaperStyle(db.wall)}
       >
         <div
           ref={area}
@@ -439,12 +455,21 @@ export function Chat({ mini }: { mini: boolean }) {
               <IconButton label="Cancel" icon={X} onClick={cancel} />
             </div>
           )}
+          {!editing && (
+            <Suggestions
+              text={db.draft}
+              choose={(draft) => {
+                patch({ draft });
+                input.current?.focus();
+              }}
+            />
+          )}
           <div className="composer">
             <div className="field">
               <IconButton
-                label="Attach"
-                icon={Plus}
-                onClick={() => go("attach")}
+                label="Stickers"
+                icon={Sticker}
+                onClick={() => go("stickers")}
               />
               <Textarea
                 ref={input}
@@ -473,14 +498,19 @@ export function Chat({ mini }: { mini: boolean }) {
                 rows={1}
                 maxLength={4000}
               />
-              {db.draft.trim() && !editing ? (
+              {!editing && (
+                <IconButton
+                  label="Attach"
+                  icon={Plus}
+                  onClick={() => go("attach")}
+                />
+              )}
+              {db.draft.trim() && !editing && !command(db.draft) && (
                 <IconButton
                   label="Schedule"
                   icon={ClockPlus}
                   onClick={() => go("schedule")}
                 />
-              ) : (
-                <IconButton label="Us" icon={Heart} onClick={() => go("us")} />
               )}
               {!db.draft.trim() && (
                 <IconButton

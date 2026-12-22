@@ -3,7 +3,7 @@ import { button, seed } from "./helpers";
 import type { Msg } from "../../src/model";
 
 test.beforeEach(async ({ page: p }) => {
-  await p.goto("/");
+  await p.goto("/#chat");
   await expect(p.locator("#message")).toBeVisible();
 });
 
@@ -121,10 +121,11 @@ test("recording indicator precedes a playable sample, turning replies off silenc
   await expect(button(p, "Play audio")).toHaveCount(3);
   await button(p, "Play audio").last().tap();
   await button(p, "Pause audio").tap();
-  await button(p, "Menu").tap();
+  await button(p, "Back to chats").tap();
   await button(p, "Settings").tap();
   await p.getByRole("switch", { name: "Simulated replies" }).tap();
   await p.goBack();
+  await button(p, "Open chat with Mira").tap();
   await p.locator("#message").fill("Hi there");
   await button(p, "Send").tap();
   await expect(p.locator(".message").last().getByLabel("read")).toHaveCount(1);
