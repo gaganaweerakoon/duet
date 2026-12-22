@@ -17,6 +17,7 @@ import {
   Images,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { usePress } from "../messaging/usePress";
 import { emojis, LIMIT } from "../live/messages/protocol";
 import {
   conversation,
@@ -216,6 +217,17 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
       near.current = true;
     });
   }
+  // Use the touch release directly. Chrome can suppress the synthesized
+  // click after a swipe. usePress consumes that click if it does arrive.
+  const { handlers: sendPress } = usePress(
+    () => {
+      if (text.trim() && !gesture(text.trim())) show("Schedule");
+    },
+    {
+      tap: () => input.current?.form?.requestSubmit(),
+      disabled: busy || !active || !text.trim(),
+    },
+  );
   const failed = pair.events.find(
     (e) =>
       e.own &&
@@ -381,6 +393,7 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
         <button
           className="dc-icon dc-send"
           aria-label="Send"
+          {...sendPress}
           disabled={!text.trim() || busy}
         >
           <Send size={20} />

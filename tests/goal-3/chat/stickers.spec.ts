@@ -1,4 +1,4 @@
-import { test, expect, click, btn, send, log, swipe, pair } from "./pair";
+import { test, expect, click, btn, log, swipe, pair } from "./pair";
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 
@@ -63,7 +63,20 @@ test("crop and export a new WebP, tap once, receive inline and swipe a sticker q
   await swipe(b);
   await expect(b.getByText(/Replying to .*Sticker/)).toBeVisible();
   await snap(b, "reply");
-  await send(b, "See you there");
+  // The first release after an Android swipe need not generate a click.
+  // Cancel the browser's synthetic click while retaining the real touch.
+  await b.getByLabel("Message", { exact: true }).fill("See you there");
+  const submit = btn(b, "Send");
+  await submit.evaluate((el) =>
+    el.addEventListener("touchend", (event) => event.preventDefault(), {
+      once: true,
+      passive: false,
+    }),
+  );
+  await submit.tap();
+  await expect(log(b).getByText("See you there")).toHaveCount(1, {
+    timeout: 10000,
+  });
   await expect(log(a).getByText("See you there")).toBeVisible({
     timeout: 15000,
   });
