@@ -215,6 +215,12 @@
 .app .composer .field .tap {
   color: var(--muted-foreground);
 }
+/* Switch foreground and fill together. Interpolating opposite palettes
+   briefly gives the icon and its background the same luminance. */
+.app .composer .tap.send,
+.theme-option {
+  transition-property: transform;
+}
 .app .composer .tap.send {
   width: 46px;
   height: 46px;

@@ -6,7 +6,15 @@ import React, {
   useLayoutEffect,
   useEffect,
 } from "react";
-import { get, set, clear, keys, del } from "idb-keyval";
+import {
+  get,
+  set,
+  clear,
+  keys,
+  del,
+  createStore,
+  promisifyRequest,
+} from "idb-keyval";
 import { toast } from "sonner";
 import { nextEvent, pendingFor, reconcile } from "./messaging/delivery";
 
@@ -243,12 +251,14 @@ type Data = {
   reset: () => void;
   focus: () => void;
 };
+// Reuse the original idb-keyval database for the isolated legacy entry.
+const localStore = createStore("keyval-store", "keyval");
 const Context = createContext<Data>(null!);
 export const useDuet = () => useContext(Context);
 export async function saveBlob(b: Blob) {
   const key = "blob-" + id();
   try {
-    await set(key, b);
+    await set(key, b, localStore);
     return key;
   } catch {
     throw Error("Could not save to this browser. Check storage and try again.");
@@ -275,7 +285,7 @@ export function useMediaSource(src = "") {
     if (!stored) return;
     let live = true,
       url = "";
-    get<Blob>(src)
+    get<Blob>(src, localStore)
       .then((b) => {
         if (!live) return;
         if (b instanceof Blob && b.size) url = URL.createObjectURL(b);
@@ -368,7 +378,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
     );
   };
   useEffect(() => {
-    get<DB>("duet-v1")
+    get<DB>("duet-v1", localStore)
       .then((saved) => {
         if (saved)
           setDB(
@@ -409,11 +419,9 @@ export function Provider({ children }: { children: React.ReactNode }) {
       history.go(landing - savedLevel);
     } else if (landing === 1) {
       if (!history.state?.level) {
-        history.replaceState(
-          { level: 0 },
-          "",
-          location.pathname + location.search,
-        );
+        // Keep the incoming URL stable across a simultaneous reload. Only
+        // drop the chat fragment when Back actually reaches the inbox.
+        history.replaceState({ level: 0 }, "");
         history.pushState({ level: 1 }, "", "#chat");
       } else history.replaceState({ level: 1 }, "");
     } else history.replaceState({ level: 0 }, "");
@@ -424,6 +432,12 @@ export function Provider({ children }: { children: React.ReactNode }) {
         return;
       }
       const level = history.state?.level ?? 0;
+      if (level === 0 && location.hash === "#chat")
+        history.replaceState(
+          { level: 0 },
+          "",
+          location.pathname + location.search,
+        );
       nav((v) =>
         level === 1 && location.hash === "#chat"
           ? [{ name: "chat" }]
@@ -438,7 +452,14 @@ export function Provider({ children }: { children: React.ReactNode }) {
   }, []);
   useLayoutEffect(() => {
     if (!loaded || !storage.current) return;
-    set("duet-v1", db).catch(() =>
+    localStore("readwrite", (store) => {
+      store.put(db, "duet-v1");
+      // Begin committing before navigation can abort a pending write.
+      // Auto-commit otherwise waits for the put success event to run.
+      const done = promisifyRequest(store.transaction);
+      store.transaction.commit?.();
+      return done;
+    }).catch(() =>
       toast.error("Browser storage is full. Changes may not persist.", {
         id: "storage",
       }),
@@ -573,7 +594,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
     window.clearTimeout(focusTimer.current);
     toast.dismiss();
     setActivity(undefined);
-    clear()
+    clear(localStore)
       .then(() => {
         toast("Sample conversation restored");
       })
@@ -595,11 +616,11 @@ export function Provider({ children }: { children: React.ReactNode }) {
       ...db.stickers,
       ...db.schedule.map((m) => m.src),
     ]);
-    keys()
+    keys(localStore)
       .then((list) =>
         list.forEach((k) => {
           if (typeof k === "string" && k.startsWith("blob-") && !keep.has(k))
-            void del(k).catch(() => {});
+            void del(k, localStore).catch(() => {});
         }),
       )
       .catch(() => {});
