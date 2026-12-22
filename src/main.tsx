@@ -17,7 +17,7 @@ import {
   Popups,
 } from "./More";
 import { Attach, Gallery, Preview, Record, Viewer } from "./Media";
-import { Us, MusicRoom, Notes, Drawing, Mood, Affection } from "./Us";
+import { Us, MusicRoom, Notes, Drawing, Mood } from "./Us";
 import { Call, Calls } from "./Calls";
 import { useBubblePan, useOverlayFocus, useViewport } from "./ui/navigation";
 import { InstallProvider } from "./ui/Install";
@@ -50,7 +50,7 @@ const views: Record<string, React.ComponentType> = {
   gallery: Gallery,
   viewer: Viewer,
   us: Us,
-  affection: Affection,
+
   mood: Mood,
   notes: Notes,
   list: Notes,
@@ -102,7 +102,7 @@ function App() {
       >
         <Chat mini={mini && view.name === "call"} />
         {(root === "inbox" || root === "schedule") && <Inbox />}
-        {["affection", "mood"].includes(view.name) && (
+        {view.name === "mood" && (
           <div inert aria-hidden="true">
             <Us />
           </div>

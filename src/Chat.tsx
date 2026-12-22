@@ -35,6 +35,7 @@ import { cn } from "./lib/utils";
 import { useDuet, summary, time, type Msg } from "./model";
 
 import { wallpaperStyle } from "./ui/wallpaper";
+import { command, Suggestions, useGestures } from "./ui/Gestures";
 import "./messaging/thread.css";
 import { Content, LinkCard } from "./messaging/Content";
 import { useTimeline } from "./messaging/useTimeline";
@@ -244,12 +245,23 @@ export function Chat({ mini }: { mini: boolean }) {
   const byId = useMemo(() => new Map(db.msgs.map((m) => [m.id, m])), [db.msgs]);
   const quote = byId.get(editing || reply),
     pin = byId.get(db.pinned);
+  const { fire, effect } = useGestures(view.name === "chat");
   const lastSubmit = useRef(-Infinity);
   const cancel = () => (editing ? selectEdit("") : selectReply(""));
   const submit = () => {
     const text = db.draft.trim();
     if (!text) return;
     lastSubmit.current = performance.now();
+    const gesture = command(text);
+    if (gesture) {
+      if (editing) {
+        toast("Finish editing before sending a gesture");
+        return;
+      }
+      fire(gesture);
+      patch({ draft: "" });
+      return;
+    }
     if (editing) {
       edit(editing, { text, edited: true });
       selectEdit("");
@@ -281,7 +293,7 @@ export function Chat({ mini }: { mini: boolean }) {
     }
   };
   const openLong = () => {
-    if (editing) return;
+    if (editing || command(db.draft)) return;
     if (db.draft.trim()) go("schedule");
     else go("record", round);
   };
@@ -292,6 +304,7 @@ export function Chat({ mini }: { mini: boolean }) {
   });
   return (
     <main className="chat" aria-hidden={inactive} inert={inactive}>
+      {effect}
       <header className="bar chatbar">
         <IconButton
           icon={ArrowLeft}
@@ -442,6 +455,15 @@ export function Chat({ mini }: { mini: boolean }) {
               <IconButton label="Cancel" icon={X} onClick={cancel} />
             </div>
           )}
+          {!editing && (
+            <Suggestions
+              text={db.draft}
+              choose={(draft) => {
+                patch({ draft });
+                input.current?.focus();
+              }}
+            />
+          )}
           <div className="composer">
             <div className="field">
               <IconButton
@@ -483,7 +505,7 @@ export function Chat({ mini }: { mini: boolean }) {
                   onClick={() => go("attach")}
                 />
               )}
-              {db.draft.trim() && !editing && (
+              {db.draft.trim() && !editing && !command(db.draft) && (
                 <IconButton
                   label="Schedule"
                   icon={ClockPlus}

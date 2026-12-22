@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { command } from "./Gestures";
 import { CalendarClock, Clock3, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -44,7 +45,7 @@ export function Schedule() {
           className="grid gap-3 min-w-0"
           onSubmit={(event) => {
             event.preventDefault();
-            if (submitted.current || !text.trim()) return;
+            if (submitted.current || command(text) || !text.trim()) return;
             const invalid = dateError(when);
             if (invalid) {
               setError(invalid);
@@ -116,7 +117,9 @@ export function Schedule() {
           </p>
           <Button
             type="submit"
-            disabled={saved || !text.trim() || !when || !!error}
+            disabled={
+              !!command(text) || saved || !text.trim() || !when || !!error
+            }
           >
             <CalendarClock />
             {saved ? "Scheduled" : "Schedule message"}

@@ -86,6 +86,24 @@ test("two isolated devices exchange messages and media over a real peer connecti
       await expect(to.getByRole("log").getByText(msg)).toHaveCount(1);
       await expect(from.getByRole("log").getByText(/Delivered/)).toBeVisible();
     }
+    await b.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        value: true,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await a.getByLabel("Live message", { exact: true }).fill("/kiss");
+    await btn(a, "Send live message").click();
+    await expect(a.locator(".gesture.kiss")).toBeVisible();
+    await expect(b.locator(".gesture")).toHaveCount(0);
+    await b.evaluate(() => {
+      Reflect.deleteProperty(document, "hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(b.locator(".gesture.kiss")).toBeVisible();
+    for (const p of [a, b])
+      await expect(p.getByRole("log")).not.toContainText("/kiss");
     await btn(a, "Start live video call").click();
     await expect(btn(b, "Answer")).toBeVisible();
     expect(await b.evaluate(() => "lastStream" in window)).toBe(false);

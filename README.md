@@ -27,7 +27,8 @@ Open the app in Chrome on Android using an HTTPS deployment. Use **Add to Home s
 | Tap the sticker icon in the message field | Search stickers or import a local sticker. |
 | Tap + | Choose samples, import a test file, send a GIF or draw. |
 | Hold the microphone | Open the recording controls. You can send sample audio without permission. Tap the mic once to switch to circular video messages. |
-| Open the Us tab | Set a mood, send a hug, leave a note, draw, check off a plan or play sample music. |
+| Type /hug or /kiss and press Send | Play a temporary animated gesture with optional vibration. No message is added. In Live chat, both devices need the updated app and an open connection. A hidden tab plays pending gestures on return. |
+| Open the Us tab | Set a mood, leave a note, draw, check off a plan or play sample music. |
 | Tap a call icon | Try mic, camera, output, mirroring and quality controls in a simulated call. |
 | Tap the name or avatar | Change the sample nickname and photo or explore shared media. |
 | Open the three-dot menu | Search the conversation, open shared media or inspect scheduled messages. |

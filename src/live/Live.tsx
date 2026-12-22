@@ -14,6 +14,7 @@ import { Textarea } from "../components/ui/textarea";
 import { IconButton } from "../common";
 import { useDuet, time } from "../model";
 import { toast } from "sonner";
+import { command, Suggestions, useGestures } from "../ui/Gestures";
 import { Peer, type Signal } from "./peer";
 
 type Message = {
@@ -289,10 +290,22 @@ export function Live() {
       working(false);
     }
   }
+  const { fire, effect } = useGestures(
+    phase === "open" && !call,
+    phase === "open" ? peer.current?.pc : undefined,
+  );
   function submit() {
     const text = draft.trim(),
       id = crypto.randomUUID();
     if (!text) return;
+    const g = command(text);
+    if (g) {
+      if (fire(g)) {
+        write("");
+        peer.current?.send({ kind: "typing", on: false });
+      }
+      return;
+    }
     if (!peer.current?.send({ kind: "message", text, id })) {
       toast("Message not sent. Try again.");
       return;
@@ -432,6 +445,8 @@ export function Live() {
           {Object.entries(panels).map(([name, { default: Panel }]) => (
             <Panel key={name} peer={peer.current!} />
           ))}
+          {effect}
+          <Suggestions text={draft} choose={write} />
           <form
             className="composer-wrap composer"
             onSubmit={(e) => {

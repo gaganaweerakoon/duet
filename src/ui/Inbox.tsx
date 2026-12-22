@@ -8,6 +8,7 @@ import {
 import { day, summary, time, useDuet } from "../model";
 import { Face, IconButton } from "../common";
 import { Thumbnail } from "./Profile";
+import { command } from "./Gestures";
 import { NavigationBar } from "./NavigationBar";
 
 export function Inbox() {
@@ -20,7 +21,7 @@ export function Inbox() {
     .slice(-4)
     .reverse();
   const active = view.name === "inbox";
-  const draft = db.draft.trim();
+  const draft = command(db.draft) ? "" : db.draft.trim();
   const stamp =
     last && (day(last.at) === "Today" ? time(last.at) : day(last.at));
   return (
