@@ -80,6 +80,7 @@ export function Thread({
     <>
       {!calls && <h2>Chats</h2>}
       <button
+        data-return="partner-chat"
         className="d-row d-thread"
         onClick={open}
         aria-label={"Chat with " + partner.name}

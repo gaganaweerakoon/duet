@@ -37,7 +37,11 @@ function Row({
     </>
   );
   return onClick ? (
-    <button className={"d-row" + (danger ? " d-danger" : "")} onClick={onClick}>
+    <button
+      data-return={title}
+      className={"d-row" + (danger ? " d-danger" : "")}
+      onClick={onClick}
+    >
       {label}
       <ChevronRight size={18} />
     </button>

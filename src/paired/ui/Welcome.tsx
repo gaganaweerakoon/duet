@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -116,7 +123,7 @@ export function Waiting({
     };
   }, [pair.now]);
   const left = pair.inviteExpires
-    ? Math.ceil((pair.inviteExpires - now) / 1000)
+    ? Math.min(300, Math.ceil((pair.inviteExpires - now) / 1000))
     : undefined;
   const expired = left !== undefined && left <= 0;
   if (!pair.invite)
@@ -168,7 +175,7 @@ export function Waiting({
             readOnly
             aria-label="Invitation code"
             className="d-code"
-            rows={3}
+            rows={4}
             ref={field}
             value={pair.invite}
             autoComplete="off"
@@ -240,11 +247,50 @@ export function Welcome({
     );
     clear();
   }, [invitation, waiting, clear]);
-  function back() {
+  const reset = useCallback(() => {
     warn("");
     show("start");
     setCode("");
+  }, []);
+  const inReview = step !== "start" && !waiting;
+  useLayoutEffect(() => {
+    if (!inReview) return;
+    // This marker contains no invitation, name or URL fragment. Popping it
+    // forgets the code even if the browser subsequently goes forward.
+    history.pushState({ duetReview: true }, "", location.pathname);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.repeat && !pending.current) history.back();
+    };
+    window.addEventListener("popstate", reset);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("popstate", reset);
+      window.removeEventListener("keydown", escape);
+      if (history.state?.duetReview)
+        history.replaceState(null, "", location.pathname);
+    };
+  }, [inReview, reset]);
+  useEffect(() => {
+    if (waiting) reset();
+  }, [waiting, reset]);
+  function back() {
+    if (inReview && history.state?.duetReview) history.back();
+    else reset();
   }
+  useLayoutEffect(() => {
+    const heading = document.querySelector<HTMLElement>(".d-welcome h1");
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    const pane = heading.closest(".d-welcome");
+    if (pane) pane.scrollTop = 0;
+  }, [step, pair?.status, pair?.unpairPending]);
+  useEffect(() => {
+    if (error || pair?.error)
+      document
+        .querySelector(".d-welcome [role=alert]")
+        ?.scrollIntoView({ block: "nearest" });
+  }, [error, pair?.error]);
   async function act(action: () => Promise<void>) {
     if (pending.current || sending) return;
     pending.current = true;
@@ -275,7 +321,6 @@ export function Welcome({
           Keep Duet open while you reconnect. Access ends when the server
           confirms.
         </p>
-        {errorText && <p role="alert">{errorText}</p>}
         <Button
           disabled={sending || offline}
           onClick={() => act(() => pair.unpair())}
@@ -346,7 +391,7 @@ export function Welcome({
               id="duet-name"
               placeholder="How they know you"
               value={name}
-              maxLength={40}
+              maxLength={80}
               autoComplete="given-name"
               autoCapitalize="words"
               dir="auto"

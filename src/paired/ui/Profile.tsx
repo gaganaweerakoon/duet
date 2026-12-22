@@ -19,7 +19,7 @@ export function person(pair: Session, own: boolean) {
       !record(d) ||
       d.v !== 1 ||
       typeof d.name !== "string" ||
-      d.name.length > 40 ||
+      d.name.length > 80 ||
       !cleanName(d.name) ||
       (d.photo !== "" && !validPhoto(d.photo))
     )
@@ -134,7 +134,7 @@ export function Profile({
       <label htmlFor="d-display-name">Your name</label>
       <Input
         id="d-display-name"
-        maxLength={40}
+        maxLength={80}
         autoComplete="given-name"
         dir="auto"
         value={name}

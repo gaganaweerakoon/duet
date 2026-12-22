@@ -25,7 +25,9 @@ export type Route =
 export function useRoutes(root: Route = "Chats") {
   const [stack, set] = useState<Route[]>([root]);
   const [scope] = useState(() => crypto.randomUUID());
-  const openers = useRef<HTMLElement[]>([]);
+  const openers = useRef<
+    { element: HTMLElement; key?: string; scroll: number }[]
+  >([]);
   const previous = useRef(stack);
   const route = stack[stack.length - 1];
   useLayoutEffect(() => {
@@ -45,7 +47,12 @@ export function useRoutes(root: Route = "Chats") {
       }
       const tab = ["Us", "Settings", "Calls"].includes(next);
       const trail = tab ? [root, next] : [...stack, next];
-      openers.current[trail.length - 1] = document.activeElement as HTMLElement;
+      const element = document.activeElement as HTMLElement;
+      openers.current[trail.length - 1] = {
+        element,
+        key: element.dataset.return,
+        scroll: element.closest(".d-body")?.scrollTop ?? 0,
+      };
       if (tab && stack.length === 2)
         history.replaceState({ scope, stack: trail }, "");
       else history.pushState({ scope, stack: trail }, "");
@@ -77,11 +84,24 @@ export function useRoutes(root: Route = "Chats") {
       from.length > stack.length ? openers.current[stack.length] : undefined;
     const frame = requestAnimationFrame(() => {
       if (document.querySelector("[role=dialog],dialog[open]")) return;
-      const el =
-        restore?.isConnected && !restore.closest("[hidden],[inert]")
-          ? restore
-          : document.querySelector<HTMLElement>(".d-app h1");
-      el?.focus({ preventScroll: true });
+      let target: HTMLElement | null = null;
+      if (
+        restore?.element?.isConnected &&
+        !restore.element.closest("[hidden],[inert]") &&
+        restore.element !== document.body
+      )
+        target = restore.element;
+      else if (restore?.key)
+        target = document.querySelector<HTMLElement>(
+          `[data-return="${CSS.escape(restore.key)}"]`,
+        );
+      if (target && restore) {
+        const pane = target.closest(".d-body");
+        if (pane) pane.scrollTop = restore.scroll;
+      }
+      (target ?? document.querySelector<HTMLElement>(".d-app h1"))?.focus({
+        preventScroll: true,
+      });
     });
     return () => cancelAnimationFrame(frame);
   }, [stack]);

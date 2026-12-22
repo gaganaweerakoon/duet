@@ -50,6 +50,9 @@ export function explain(error: unknown) {
     return "Couldn’t save on this device. Check browser storage and try again.";
   if (/secure|https|crypto/i.test(message))
     return "Open Duet over HTTPS in a supported browser.";
+  if (/access denied/i.test(message))
+    return "Access denied. Check that you opened the same Duet site as your partner.";
+  if (/damaged update/i.test(message)) return "A damaged update was skipped.";
   if (/name/i.test(message)) return "Check your name and try again.";
   if (/revok|unpaired|ended|no longer paired/i.test(message))
     return "This pairing has ended. Create a new invitation to start again.";
@@ -62,5 +65,5 @@ export function cleanName(input: string) {
   return input
     .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "")
     .trim()
-    .slice(0, 40);
+    .slice(0, 80);
 }

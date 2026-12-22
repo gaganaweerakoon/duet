@@ -94,7 +94,14 @@ export function useAppearance(pairId: string) {
           stored.blob.type === "image/jpeg"
         )
           setPhoto(stored.blob);
-        else if (stored) void del("photo", store()).catch(() => {});
+        else {
+          if (stored) void del("photo", store()).catch(() => {});
+          change((current) =>
+            current.wall === "Custom"
+              ? { ...current, wall: defaults.wall }
+              : current,
+          );
+        }
       })
       .catch(() => {
         if (active === ticket.current)
