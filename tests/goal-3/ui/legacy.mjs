@@ -10,7 +10,7 @@ const probe = createServer();
 await new Promise((ok, fail) =>
   probe.once("error", fail).listen(3000, "127.0.0.1", () => probe.close(ok)),
 );
-const cache = resolve("node_modules/.cache");
+const cache = resolve("test-results");
 await mkdir(cache, { recursive: true });
 const dir = await mkdtemp(join(cache, "legacy-"));
 try {

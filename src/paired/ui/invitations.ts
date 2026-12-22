@@ -19,7 +19,11 @@ export function extractInvite(input: string) {
       return "";
     }
   }
-  return /^[a-zA-Z0-9._~-]{8,512}$/.test(value) ? value : "";
+  return /^D3\.[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.[\w-]{43}$/.test(
+    value,
+  )
+    ? value
+    : "";
 }
 
 export function takeInvite() {
@@ -47,9 +51,9 @@ export function explain(error: unknown) {
   if (/secure|https|crypto/i.test(message))
     return "Open Duet over HTTPS in a supported browser.";
   if (/name/i.test(message)) return "Check your name and try again.";
-  if (/revok|unpaired|ended/i.test(message))
+  if (/revok|unpaired|ended|no longer paired/i.test(message))
     return "This pairing has ended. Create a new invitation to start again.";
-  if (/code|invite format/i.test(message))
+  if (/code|invite format|check the invitation/i.test(message))
     return "Check the invitation and paste the entire code.";
   return "Can’t reach Duet. Check your connection and try again.";
 }

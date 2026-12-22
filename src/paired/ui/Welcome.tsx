@@ -119,6 +119,16 @@ export function Waiting({
     ? Math.ceil((pair.inviteExpires - now) / 1000)
     : undefined;
   const expired = left !== undefined && left <= 0;
+  if (!pair.invite)
+    return (
+      <>
+        <h1>Connecting your phones</h1>
+        <p role="status">Waiting for the server to confirm. Keep Duet open.</p>
+        <Button variant="outline" onClick={cancel} disabled={disabled}>
+          Cancel pairing
+        </Button>
+      </>
+    );
   async function copy() {
     try {
       await navigator.clipboard.writeText(pair.invite);
@@ -404,8 +414,7 @@ export function Welcome({
           </form>
           {step === "start" && (
             <Info>
-              The first person with your code can join. Share it
-              privately.
+              The first person with your code can join. Share it privately.
             </Info>
           )}
         </>

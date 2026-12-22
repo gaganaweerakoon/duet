@@ -23,7 +23,12 @@ test("fresh launch offers a name, never opens sample chat or loads demo media", 
 test("an incoming invitation requires confirmation and leaves no URL or history payload", async ({
   page,
 }) => {
-  const code = crypto.randomUUID();
+  const code =
+    "D3." +
+    crypto.randomUUID() +
+    "." +
+    crypto.randomUUID().replaceAll("-", "") +
+    "x".repeat(11);
   const joins: string[] = [];
   page.on("request", (r) => {
     if (r.url().includes(code) || r.url().endsWith("/join"))
