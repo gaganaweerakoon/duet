@@ -2,6 +2,7 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import "@/index.css";
+import { Music } from "@/paired/Music";
 import { Gestures, Mood, Together } from "@/paired/Together";
 import type { Pair, Item } from "@/paired/together/events";
 
@@ -28,6 +29,7 @@ function App() {
   }, []);
   return (
     <main className="mx-auto flex h-dvh max-w-lg flex-col">
+      <Music pair={pair} open={open} onOpenChange={expand} />
       <div className="overflow-auto p-3 grid grid-cols-1 gap-4">
         <div className="flex gap-4 items-center">
           <Mood pair={pair} own />

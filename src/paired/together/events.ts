@@ -8,6 +8,7 @@ export type Item = {
   pending?: boolean;
   failed?: boolean;
   expires?: number;
+  seq?: number;
 };
 export type Pair = {
   pairId: string | null;
