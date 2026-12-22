@@ -8,11 +8,13 @@ export function Player({
   file,
   kind,
   circle = false,
+  download = true,
   name,
 }: {
   file: Blob;
   kind: string;
   circle?: boolean;
+  download?: boolean;
   name: string;
 }) {
   const url = useLocalURL(file);
@@ -48,7 +50,7 @@ export function Player({
           onError={() => fail(true)}
         />
       ) : null}
-      {kind !== "sticker" && (
+      {download && kind !== "sticker" && (
         <a className="dc-download" href={url} download={name}>
           Download {name}
         </a>

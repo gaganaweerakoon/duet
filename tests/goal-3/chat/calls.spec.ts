@@ -54,6 +54,28 @@ test("signaling via Pair, consent, real media through navigation, camera swap, h
     )
     .toBe("ended");
   await media(b);
+  await a.evaluate(() => {
+    const acquire = navigator.mediaDevices.getUserMedia.bind(
+      navigator.mediaDevices,
+    );
+    navigator.mediaDevices.getUserMedia = (options) => {
+      if (
+        window.captures.some((stream) =>
+          stream.getVideoTracks().some((t) => t.readyState === "live"),
+        )
+      )
+        return Promise.reject(
+          new DOMException("Exclusive camera", "NotReadableError"),
+        );
+      return acquire(options);
+    };
+  });
+  await click(a, "Switch camera");
+  await expect.poll(() => a.evaluate(() => window.captures.length)).toBe(3);
+  expect(
+    await a.evaluate(() => window.captures[0].getAudioTracks()[0].readyState),
+  ).toBe("live");
+  await media(b);
   await click(a, "Minimize call");
   await click(a, "Hide chat");
   await expect(btn(a, "Return to call")).toBeVisible();

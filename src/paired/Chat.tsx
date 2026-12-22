@@ -100,6 +100,14 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
     () => conversation(pair.events),
     [pair.events],
   );
+  // Avoid mounting a decoder and gesture handlers for the entire archive.
+  // Keep the first loaded message anchored as newer ones arrive.
+  const [first, setFirst] = useState("");
+  const start = useMemo(() => {
+    const index = first ? list.findIndex((r) => r.id === first) : -1;
+    return index >= 0 ? index : Math.max(0, list.length - 100);
+  }, [list, first]);
+  const rendered = useMemo(() => list.slice(start), [list, start]);
   const root = useRef<HTMLDivElement>(null),
     input = useRef<HTMLTextAreaElement>(null);
   const near = useRef(true),
@@ -123,14 +131,25 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
     show(undefined);
     fail("");
   };
-  useReceipts(pair, list, "read", active && !panel, root);
+  useReceipts(pair, rendered, "read", active && !panel, root);
+  function older() {
+    const el = root.current!;
+    const height = el.scrollHeight,
+      top = el.scrollTop;
+    setFirst(list[Math.max(0, start - 100)].id);
+    requestAnimationFrame(() => {
+      el.scrollTop = top + el.scrollHeight - height;
+    });
+  }
   useLayoutEffect(() => {
     const el = root.current;
     if (el && active && (near.current || last?.own))
       el.scrollTop = el.scrollHeight;
   }, [last?.id, active]);
   useEffect(() => {
-    if (!active) close();
+    // Android file and camera pickers temporarily hide the browser.
+    // Preserve their input and the open sheet until the chooser returns.
+    if (!active && !document.hidden) close();
   }, [active]);
   useEffect(() => {
     const dismiss = (event: Event) => {
@@ -143,6 +162,8 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
   }, []);
   function jump(key: string) {
     close();
+    const index = list.findIndex((r) => r.id === key);
+    if (index >= 0 && index < start) setFirst(list[Math.max(0, index - 10)].id);
     requestAnimationFrame(() => {
       const node = root.current?.querySelector<HTMLElement>(
         '[data-row="' + CSS.escape(key) + '"]',
@@ -201,19 +222,25 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
       e.failed &&
       ["edit", "pin", "reaction", "delete"].includes(e.kind),
   );
-  const results = query.trim()
-    ? list.filter(
-        (r) =>
-          !r.deleted &&
-          r.text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-      )
-    : [];
+  const results =
+    panel === "Search" && query.trim()
+      ? list.filter(
+          (r) =>
+            !r.deleted &&
+            r.text
+              .toLocaleLowerCase()
+              .includes(query.trim().toLocaleLowerCase()),
+        )
+      : [];
   const sent = () => {
     near.current = true;
     quote("");
     close();
   };
-  const gallery = list.filter((r) => !!r.file && !r.deleted);
+  const gallery =
+    panel === "Shared gallery"
+      ? list.filter((r) => !!r.file && !r.deleted)
+      : [];
   const tools = (
     <>
       <Button onClick={() => show("Attach")}>
@@ -255,10 +282,16 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
         onScroll={(e) => {
           const el = e.currentTarget;
           near.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+          if (!near.current && !first && start > 0) setFirst(list[start].id);
         }}
       >
         {!list.length && <p className="dc-hint">No messages yet</p>}
-        {list.map((r) => (
+        {start > 0 && (
+          <Button className="mx-auto flex" variant="secondary" onClick={older}>
+            Show older messages
+          </Button>
+        )}
+        {rendered.map((r) => (
           <Bubble
             key={r.id}
             row={r}
@@ -328,7 +361,7 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
           aria-label="Message"
           placeholder="Message"
           maxLength={LIMIT}
-          disabled={busy}
+          readOnly={busy}
           value={text}
           onChange={(e) => {
             set(e.target.value);

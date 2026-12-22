@@ -253,6 +253,7 @@ export function Stickers({
           { kind: "sticker", name: input.name, file: input.file },
           controller.signal,
           reply,
+          () => work("Sending…"),
         );
         await library.modify(input.id, "recent");
         if (!controller.signal.aborted) done();
@@ -324,10 +325,14 @@ export function Stickers({
           </button>
         ))}
       </div>
-      {busy && (
-        <Button variant="outline" onClick={() => operation.current?.abort()}>
-          {busy} Cancel
-        </Button>
+      {busy === "Sending…" ? (
+        <p role="status">{busy}</p>
+      ) : (
+        busy && (
+          <Button variant="outline" onClick={() => operation.current?.abort()}>
+            {busy} Cancel
+          </Button>
+        )
       )}
       {error && <p role="alert">{error}</p>}
       {!pair.connected && (

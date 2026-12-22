@@ -63,6 +63,7 @@ export async function share(
   draft: Draft,
   signal: AbortSignal,
   reply?: string,
+  committing?: () => void,
 ) {
   const { file, kind } = draft;
   if (!file.size || file.size > LIMIT || !pair.connected || pair.unpairPending)
@@ -90,6 +91,8 @@ export async function share(
   );
   try {
     signal.throwIfAborted();
+    // Once metadata is durably queued only the normal delete action can undo it.
+    committing?.();
     return await pair.send(event, {
       ...meta,
       ref,

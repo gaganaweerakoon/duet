@@ -213,3 +213,25 @@ test("schedule survives reload, sends once after the due time, cancellation and 
     )
     .toBe(0);
 });
+
+test("large offline history renders in pages and search reaches an unloaded message", async ({
+  page: a,
+  other: b,
+  origin,
+}) => {
+  await pair(a, b, origin);
+  await a.context().setOffline(true);
+  await a.evaluate(async () => {
+    await window.transport.send("message", { text: "Morning light" });
+    for (let i = 1; i <= 104; i++)
+      await window.transport.send("message", { text: "Journal entry " + i });
+  });
+  await expect(log(a).locator("article")).toHaveCount(100);
+  await expect(log(a)).not.toContainText("Morning light");
+  await tools(a, "Search messages");
+  await a.getByLabel("Search conversation").fill("Morning light");
+  await click(a, "Morning light");
+  await expect(log(a).locator(".dc-found")).toBeInViewport();
+  await expect(log(a).locator("article")).toHaveCount(105);
+  await expect(log(a).getByText("Queued")).toHaveCount(105);
+});
