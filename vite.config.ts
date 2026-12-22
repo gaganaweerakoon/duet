@@ -1,3 +1,4 @@
+import { createRelay } from "./server/local.mjs";
 import {
   defineConfig,
   type Plugin,
@@ -12,6 +13,9 @@ import { createSignaling } from "./server/signaling.mjs";
 function signalingPlugin(): Plugin {
   function attach(server: ViteDevServer | PreviewServer) {
     const signaling = createSignaling();
+    const relay = createRelay();
+    server.middlewares.use(relay.middleware);
+    server.httpServer?.once("close", relay.close);
     server.middlewares.use(signaling.middleware);
     server.httpServer?.once("close", signaling.close);
   }

@@ -29,7 +29,16 @@ if (!files["/index.html"]) throw Error("Missing client build");
 const config = JSON.parse(await readFile(".openai/hosting.json", "utf8"));
 if (config.d1 !== "DB" || config.static || !config.project_id)
   throw Error("Expected a Sites Worker with a DB binding");
-const service = await readFile(new URL("./edge.mjs", import.meta.url), "utf8");
+const legacy = await readFile(new URL("./edge.mjs", import.meta.url), "utf8");
+const delivery = await readFile(
+  new URL("./relay.mjs", import.meta.url),
+  "utf8",
+);
+const service =
+  legacy +
+  "\nconst delivery = (()=>{\n" +
+  delivery.replace("export async function relay", "async function relay") +
+  "\nreturn relay;})();\n";
 await mkdir("dist/server", { recursive: true });
 await cp(".openai/hosting.json", "dist/.openai/hosting.json");
 await cp("drizzle", "dist/drizzle", { recursive: true });
@@ -45,6 +54,7 @@ await writeFile(
 
 async function serve(request, env) {
   const path = new URL(request.url).pathname;
+  if (path.startsWith("/api/v3/")) return delivery(request, env.DB);
   if (path.startsWith("/api/pair/")) return pair(request, env.DB);
   const asset = assets[path === "/" ? "/index.html" : path];
   if (!asset) return new Response(null, { status: 404 });

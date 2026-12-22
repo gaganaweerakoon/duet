@@ -1,0 +1,8 @@
+# Pairing · Stage 3 contract
+
+Import `usePair`, `Pair`, `Item`, `FileRef`, `MAX_EVENT_BYTES` and `MAX_FILE_BYTES` from `src/paired/pair.ts`. Mount one hook in Shell. The hook uses the same-origin relay endpoints on Vite, Node and Sites.
+
+- Stable methods. Missing strings are empty. `send(kind,data)` resolves to a stable string ID when locally queued (transient sends require connectivity). Check pending and failed flags for delivery to the server. Handle rejected promises for invalid data and storage failures. Data is JSON, up to 64 KiB including kind. Validate incoming `unknown`. `now()` returns server-adjusted milliseconds.
+- `typing`, `gesture`, `call`, `signal` and `music` (including colon, dot, dash and underscore subtypes) are short lived. Use `callLog` and `musicState` for durable summaries. Other kinds persist. Transient items have an absolute `expires`. Do not persist received gesture effects.
+- `upload(blob, signal?)` returns an opaque string. Use `download(ref, signal?)` and sender-only `removeFile(ref)`. Each file up to 16 MiB. Budget 64 MiB per pair, 30 days maximum. Use standard browser image, audio, video, PDF and document types. Unknown binary uses application/octet-stream and must be treated as a download.
+- Share the raw invitation privately or use a URL fragment `#invite=<code>`, never a query parameter. Clear fragments immediately with replaceState. Join only from explicit confirmation. Compare `verification` privately before exchanging content. Waiting expires in 5 minutes. Cancel and confirmed unpair both use `unpair()`. Show `unpairPending` until online confirmation.
