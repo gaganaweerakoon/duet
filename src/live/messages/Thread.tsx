@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { time } from "../../model";
+import { time, useDuet } from "../../model";
+import { wallpaperStyle } from "../../ui/wallpaper";
 import type { Conversation } from "./session";
 import type { Row } from "./protocol";
 
@@ -54,6 +55,7 @@ export function Thread({
   jump?: { id: string };
   blocked: boolean;
 }) {
+  const { db } = useDuet();
   const area = useRef<HTMLDivElement>(null);
   const { rows, pin } = chat.thread;
   const index = new Map(rows.map((row) => [row.id, row]));
@@ -180,7 +182,8 @@ export function Thread({
       )}
       <div
         ref={area}
-        className="scroll-pane px-4 gap-3 pt-4"
+        className="scroll-pane px-3 gap-2 pt-3"
+        style={wallpaperStyle(db.wall)}
         role="log"
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -189,7 +192,7 @@ export function Thread({
           setAway(!follow.current);
         }}
       >
-        <p className="caption text-center">
+        <p className="caption self-center rounded-xl bg-card px-3 py-1 text-center">
           {chat.keeping
             ? chat.history.error
               ? "History save failed"

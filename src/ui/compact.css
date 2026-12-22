@@ -207,7 +207,10 @@
   font-size: 15px;
 }
 .app .composer .field [aria-label="Live message"] {
-  padding-inline: 14px;
+  flex: 1;
+  padding-inline: 2px 12px;
+  field-sizing: content;
+  max-height: min(120px, 25dvh);
 }
 .app .composer .field .tap {
   color: var(--muted-foreground);

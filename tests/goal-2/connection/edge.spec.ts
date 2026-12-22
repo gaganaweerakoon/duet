@@ -71,6 +71,10 @@ test("Sites quick invite connects once and the Worker does not retain the exchan
     await paste(b, invite);
     await tap(b, "Join");
     await connected(a, b);
+    await expect(b.getByRole("log")).toHaveCSS(
+      "background-image",
+      /stars-flowers\.svg/,
+    );
     await send(a, b, "Private test");
     expect((await claim(invite)).status).toBe(410);
     expect(sql.prepare("SELECT * FROM duet_pair").all()).toHaveLength(0);
