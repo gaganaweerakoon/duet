@@ -14,6 +14,16 @@ export async function fixturePlayer(page: Page, title = "Fixture song") {
           headers: { "Access-Control-Allow-Origin": "*" },
           json: { title, author_name: "Test artist - Topic" },
         });
+      if (url.pathname.startsWith("/embed/")) {
+        const origin = new URL(page.url()).origin;
+        expect(r.request().headers().referer).toBe(origin + "/");
+        expect(url.searchParams.get("origin")).toBe(origin);
+        expect(url.searchParams.get("enablejsapi")).toBe("1");
+        return r.fulfill({
+          contentType: "text/html",
+          body: "<!doctype html><title>API fixture</title>",
+        });
+      }
       if (url.pathname !== "/iframe_api") return r.fulfill({ status: 204 });
       await r.fulfill({
         contentType: "application/javascript",
@@ -23,12 +33,11 @@ export async function fixturePlayer(page: Page, title = "Fixture song") {
       constructor(node,options){
        window.deck=this;window.made++;
        this.o=options;this.events=options.events;
-       this.pos=0;this.code=5;this.frame=document.createElement("iframe");
-       node.replaceWith(this.frame);
+       this.pos=0;this.code=5;this.frame=node;this.id=new URL(node.src).pathname.split("/").pop();
        setTimeout(()=>window.denied?this.events.onError({data:150}):this.events.onReady({target:this}),20);
       }
       change(state){this.pos=this.getCurrentTime();this.last=performance.now();this.code=state;this.events.onStateChange({target:this,data:state})}
-      getVideoData(){return {video_id:this.o.videoId,isLive:!!window.live}}
+      getVideoData(){return {video_id:this.id,isLive:!!window.live}}
       getCurrentTime(){return this.code===1?this.pos+(performance.now()-this.last)/1000:this.pos}
       getDuration(){return 240}
       getPlayerState(){return this.code}

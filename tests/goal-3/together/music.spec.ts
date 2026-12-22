@@ -248,3 +248,130 @@ test("opt-in real YouTube Music embed", async ({ relay }) => {
       )
       .toBeGreaterThan(2);
 });
+
+test("late join from a fresh acknowledgment after command expiry and ignore stale revisions", async ({
+  relay,
+}) => {
+  const [a, b] = relay.pages;
+  await fixturePlayer(b);
+  await press(a, "Listen together");
+  await share(a);
+  const track = relay.events.find((e) => e.kind === "musicState")!.id;
+  const cmd = {
+    id: "playing",
+    seq: 2,
+    at: Date.now() + 5000 - 65000,
+    play: true,
+    position: 2,
+  };
+  const data = {
+    op: "ack",
+    v: 1,
+    video: "12345678901",
+    track,
+    command: cmd,
+    phase: "playing",
+    at: Date.now() + 5000,
+    position: 67,
+  };
+  await relay.add(true, "music", data, { seq: 4 });
+  await relay.add(
+    true,
+    "music",
+    { ...data, command: { ...cmd, seq: 1, id: "older", play: false } },
+    { seq: 5 },
+  );
+  await press(b, "Expand player");
+  await press(b, "Allow YouTube");
+  await press(b, "Join playback");
+  await expect.poll(() => reading(b)).toBeGreaterThan(66);
+  await expect.poll(() => reading(b)).toBeLessThan(78);
+  await relay.add(
+    true,
+    "music",
+    {
+      ...data,
+      op: "command",
+      play: false,
+      position: 10,
+      at: Date.now() + 5000,
+    },
+    { seq: 6 },
+  );
+  await expect(b.getByText(/Paused ·/)).toBeVisible();
+  await expect.poll(() => reading(b)).toBeCloseTo(10, 1);
+});
+
+test("rapid pause behind an in-flight command, rejected send, and retry", async ({
+  relay,
+}) => {
+  const [a] = relay.pages;
+  await fixturePlayer(a);
+  await press(a, "Listen together");
+  await share(a);
+  await press(a, "Allow YouTube");
+  await a.evaluate(() => {
+    const w = window as any;
+    const send = w.sendEvent;
+    w.sendEvent = async (kind: string, data: any) => {
+      if (data.op === "command") {
+        if (w.rejectControl) throw Error("Test disconnect");
+        await new Promise((ok) => setTimeout(ok, 500));
+      }
+      return send(kind, data);
+    };
+  });
+  await press(a, "Play together");
+  await press(a, "Pause together");
+  const commands = () =>
+    relay.events
+      .filter((e) => (e.data as any).op === "command")
+      .map((e) => (e.data as any).play);
+  await expect.poll(commands).toEqual([true, false]);
+  await expect(a.getByText(/Paused ·/)).toBeVisible();
+  await a.evaluate(() => ((window as any).rejectControl = true));
+  await press(a, "Play together");
+  await expect(a.getByRole("alert")).toContainText("didn’t sync");
+  await a.evaluate(() => ((window as any).rejectControl = false));
+  await press(a, "Play together");
+  await expect.poll(commands).toEqual([true, false, true]);
+  await expect(a.getByRole("alert")).toHaveCount(0);
+});
+
+test("player remains visible while scrolling, switching views and returning from another sheet", async ({
+  relay,
+}) => {
+  const [a] = relay.pages;
+  await fixturePlayer(a);
+  await press(a, "Listen together");
+  await share(a);
+  await press(a, "Allow YouTube");
+  await press(a, "Play together");
+  await a.getByLabel("YouTube Music song link").focus();
+  const visible = async () =>
+    a.locator("iframe").evaluate((frame) => {
+      const rect = frame.getBoundingClientRect();
+      return (
+        rect.top >= 0 &&
+        rect.bottom <= innerHeight &&
+        rect.width >= 200 &&
+        rect.height >= 200 &&
+        [rect.top + 1, rect.bottom - 1].every(
+          (y) => document.elementFromPoint(rect.left + 20, y) === frame,
+        )
+      );
+    });
+  await expect.poll(visible).toBe(true);
+  await a.locator("[data-listen]").evaluate((el) => (el.scrollTop = 0));
+  await press(a, "Collapse player");
+  await expect.poll(visible).toBe(true);
+  await press(a, "Notes");
+  await expect(a.locator("iframe")).toHaveCount(0);
+  await press(a, "Close");
+  await expect(a.getByText(/Playing ·/)).toBeVisible();
+  await a.setViewportSize({ width: 740, height: 320 });
+  await expect(a.locator("iframe")).toHaveCount(0);
+  await a.setViewportSize({ width: 320, height: 660 });
+  await expect(a.getByText(/Playing ·/)).toBeVisible();
+  await expect.poll(visible).toBe(true);
+});

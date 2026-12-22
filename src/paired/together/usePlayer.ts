@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Pair } from "./events";
 import {
   initial,
@@ -70,35 +70,47 @@ export function usePlayer(pair: Pair, song: Song, open: boolean) {
   const running = useRef(false);
   const lastCorrection = useRef(0);
   const pending = useRef(false);
+  const queued = useRef<{ play: boolean; position: number; at: number } | null>(
+    null,
+  );
   const command = useRef(initial(song));
   const live = useRef(pair);
   const interruption = useInterruption(open);
   const reason = pair.connected ? interruption : "Connection lost";
   const enabled = allowed && !reason;
   const now = pair.now();
-  const state = timeline(pair.events, song, now, command.current);
+  const frames = useMemo(
+    () => pair.events.filter((e) => e?.kind === "music"),
+    [pair.events],
+  );
+  const state = timeline(frames, song, now, command.current);
   const actual: Phase = !allowed ? "consent" : reason ? "away" : phase;
   useLayoutEffect(() => {
     live.current = pair;
     command.current = state.command;
   });
   const frame = { v: 1, track: song.key, video: song.video };
+  // At most one network write and one superseding intent. Don't lose a fast
+  // pause behind a play, or flood the relay while someone scrubs a slider.
   const notify = async (play: boolean, position: number) => {
-    if (!live.current.connected || !seconds(position) || pending.current)
-      return;
+    if (!live.current.connected || !seconds(position)) return;
+    queued.current = { play, position, at: Math.round(live.current.now()) };
+    if (pending.current) return;
     pending.current = true;
     report("");
     try {
-      await live.current.send("music", {
-        ...frame,
-        op: "command",
-        at: Math.round(live.current.now()),
-        position,
-        play,
-      });
+      while (queued.current) {
+        const next = queued.current;
+        queued.current = null;
+        if (!live.current.connected || live.current.now() - next.at > 12000)
+          throw Error();
+        await live.current.send("music", { ...frame, op: "command", ...next });
+      }
     } catch {
+      queued.current = null;
       report("Control didn’t sync. Check your connection and retry.");
       joined.current = false;
+      intent.current = null;
       running.current = false;
       player.current?.pauseVideo();
       setPhase("blocked");
@@ -147,7 +159,10 @@ export function usePlayer(pair: Pair, song: Song, open: boolean) {
   }
   function start(p: Player, cmd: Command) {
     joined.current = true;
-    intent.current = cmd.play ? "join" : "start";
+    const atEnd =
+      p.getDuration() > 0 &&
+      positionAt(cmd, live.current.now()) >= p.getDuration();
+    intent.current = cmd.play && !atEnd ? "join" : "start";
     lastCorrection.current = performance.now();
     const target = positionAt(cmd, live.current.now());
     const duration = p.getDuration();
@@ -245,7 +260,14 @@ export function usePlayer(pair: Pair, song: Song, open: boolean) {
       if (cmd.id !== lastApplied) {
         lastApplied = cmd.id;
         if (cmd.play && !ended) {
-          if (joined.current && !running.current) {
+          if (
+            joined.current &&
+            running.current &&
+            code === 1 &&
+            Math.abs(target - pos) > 0.75
+          ) {
+            seekLocal(p, target);
+          } else if (joined.current && !running.current && !intent.current) {
             lastPlay = stamp;
             start(p, cmd);
           }
@@ -261,6 +283,7 @@ export function usePlayer(pair: Pair, song: Song, open: boolean) {
       if (!running.current || code !== 1 || !cmd.play) return;
       if (ended) {
         running.current = false;
+        void notify(false, 0);
         p.pauseVideo();
         setPhase("ended");
         return;
@@ -295,6 +318,7 @@ export function usePlayer(pair: Pair, song: Song, open: boolean) {
     }, 250);
     return () => {
       disposed = true;
+      queued.current = null;
       clearInterval(timer);
       running.current = false;
       intent.current = null;
@@ -309,9 +333,10 @@ export function usePlayer(pair: Pair, song: Song, open: boolean) {
     if (running.current || intent.current) {
       running.current = false;
       intent.current = null;
+      const position = p.getCurrentTime();
       p.pauseVideo();
       setPhase("paused");
-      void notify(false, p.getCurrentTime());
+      void notify(false, position);
     } else start(p, command.current);
   }
   function seek(position: number) {
@@ -319,17 +344,22 @@ export function usePlayer(pair: Pair, song: Song, open: boolean) {
     if (!p || !seconds(position) || position > duration) return;
     seekLocal(p, position);
     measure(position);
-    void notify(command.current.play, position);
+    void notify(running.current || !!intent.current, position);
   }
   return {
     allowed,
     enable: () => {
       allow(true);
+      setPhase("loading");
       retry((n) => n + 1);
     },
     leave: () => {
       joined.current = false;
       allow(false);
+      measure(0);
+      length(0);
+      identify(undefined);
+      setPhase("consent");
       fail("");
       report("");
     },

@@ -28,6 +28,8 @@ function Effects({ pair, active }: { pair: Pair; active: boolean }) {
         seen.current.has(e.id) ||
         (e.expires !== undefined &&
           (!Number.isSafeInteger(e.expires) || e.expires <= now)) ||
+        // A reload can redeliver still-live effects. Only animate events from this page lifetime.
+        e.at < now - performance.now() ||
         e.at > now + 3000 ||
         now - e.at > 15000
       )
@@ -50,11 +52,18 @@ function Effects({ pair, active }: { pair: Pair; active: boolean }) {
     if (!gift) return;
     const buzz =
       !gift.own && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (buzz) navigator.vibrate?.(gift.kind === "hug" ? 120 : [35, 50, 35]);
+    const vibrate = (pattern: VibratePattern) => {
+      try {
+        if (buzz) navigator.vibrate?.(pattern);
+      } catch {
+        /* Android policy can disallow haptics. */
+      }
+    };
+    vibrate(gift.kind === "hug" ? 120 : [35, 50, 35]);
     const timer = setTimeout(() => show(undefined), 1900);
     return () => {
       clearTimeout(timer);
-      if (buzz) navigator.vibrate?.(0);
+      vibrate(0);
     };
   }, [gift]);
   if (!gift || !visible || !active) return null;
