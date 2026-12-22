@@ -22,12 +22,16 @@ export const test = base.extend<{ other: Page }, { origin: string }>({
         process.env.DUET_PAIR_ROOT || ".",
         "src/paired/pair.ts",
       );
-      base.skip(
-        !existsSync(path),
-        "Set DUET_PAIR_ROOT to a Stage 3 pairing checkout or use the integrated tree.",
-      );
+      if (!existsSync(path)) return use("");
       const child = fork("tests/goal-3/chat/serve.mjs", [], {
-        env: { ...process.env, DUET_DB: ":memory:", DUET_ORIGIN: "" },
+        env: {
+          ...process.env,
+          DUET_DB: ":memory:",
+          DUET_ORIGIN: "",
+          DUET_STUN_URLS: "",
+          DUET_TURN_URLS: "",
+          DUET_TURN_SECRET: "",
+        },
       });
       try {
         const port = await new Promise<number>((resolve, reject) => {
@@ -36,7 +40,13 @@ export const test = base.extend<{ other: Page }, { origin: string }>({
         });
         await use("http://127.0.0.1:" + port);
       } finally {
-        if (child.connected) child.disconnect();
+        if (child.connected) {
+          const stopped = new Promise<void>((resolve) =>
+            child.once("exit", () => resolve()),
+          );
+          child.disconnect();
+          await stopped;
+        }
       }
     },
     { scope: "worker", timeout: 100000 },
@@ -59,6 +69,10 @@ export const btn = (p: Page, name: string) =>
 export const click = (p: Page, name: string) => btn(p, name).click();
 export const log = (p: Page) => p.getByRole("log");
 export async function pair(a: Page, b: Page, url: string, rtc = false) {
+  base.skip(
+    !url,
+    "Set DUET_PAIR_ROOT to a Stage 3 pairing checkout or use the integrated tree.",
+  );
   for (const p of [a, b]) {
     if (!rtc)
       await p.addInitScript(() =>

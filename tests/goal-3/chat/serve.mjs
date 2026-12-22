@@ -15,7 +15,6 @@ const relay = createRelay();
 const entry = "tests/goal-3/chat/index.html";
 const result = await build({
   configFile: false,
-  define: { "import.meta.env.VITE_DUET_STUN_URL": JSON.stringify("") },
   publicDir: false,
   plugins: [react(), tailwind()],
   logLevel: "error",

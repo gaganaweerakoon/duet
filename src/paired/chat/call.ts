@@ -285,19 +285,19 @@ export class Dialer {
       this.patch(s, { local: stream, stage: "connecting" });
       for (const track of stream.getTracks()) this.watch(s, track);
       // No static relay credentials. The transport may supply short-lived ones.
-      const servers = (await this.pair.iceServers?.().catch(() => [])) ?? [];
+      const servers = await this.pair.iceServers?.().catch(() => undefined);
       signal.throwIfAborted();
-      const stun =
-        import.meta.env.VITE_DUET_STUN_URL ?? "stun:stun.l.google.com:19302";
-      const iceServers = [...servers];
-      if (/^stuns?:[a-z0-9.-]+(:\d+)?$/i.test(stun))
-        iceServers.push({ urls: stun });
+      const iceServers = servers ?? [];
       const relay = iceServers.some(
         (x) =>
           [x.urls].flat().some((u) => /^turns?:/.test(u)) && !!x.credential,
       );
       this.patch(s, {
-        relay: relay ? "TURN configured" : "No TURN configured",
+        relay: !servers
+          ? "ICE settings unavailable · Direct only"
+          : relay
+            ? "TURN configured"
+            : "No TURN configured",
       });
       const pc = (s.pc = new RTCPeerConnection({ iceServers }));
       pc.addEventListener(
