@@ -119,3 +119,81 @@ test("defer once, reject expired gestures, respect reduced motion and clear on u
     0,
   ]);
 });
+
+test("bounded payloads, field-level edits and no resurrection on duplicate add", () => {
+  const item = (id: string, kind: string, data: Record<string, unknown>) => ({
+    id,
+    kind,
+    own: true,
+    at: 1000,
+    data: { v: 1, ...data },
+  });
+  const plan = item("p", "plans", { kind: "add", text: "First" });
+  const bad = [
+    item("x", "notes", { kind: "add", text: "-".repeat(1001) }),
+    item("y", "drawing", {
+      kind: "stroke",
+      board: "",
+      ink: { width: 4, color: 1, points: [2, 1001] },
+    }),
+    item("z", "drawing", {
+      kind: "stroke",
+      board: "",
+      ink: { width: 4, color: 1, points: Array(802).fill(1) },
+    }),
+    item("a", "notes", { kind: "add", text: "Unsent", v: 2 }),
+    item("b", "plans", { kind: "add", text: 1 }),
+  ];
+  const events = [
+    ...bad,
+    plan,
+    item("c", "plans", { kind: "done", target: "p", value: true }),
+    item("d", "plans", { kind: "edit", target: "p", text: "New text" }),
+  ];
+  expect(activities(events)).toEqual({
+    notes: [],
+    lines: [],
+    board: "",
+    plans: [{ id: "p", text: "New text", done: true }],
+  });
+  expect(
+    activities([
+      ...events,
+      item("f", "plans", { kind: "remove", target: "p" }),
+      plan,
+    ]).plans,
+  ).toHaveLength(0);
+});
+test("rejected writes keep the draft and show a retry path", async ({
+  relay,
+}) => {
+  const [a] = relay.pages;
+  await a.evaluate(() => {
+    const w = window as any;
+    w.restore = w.sendEvent;
+    w.sendEvent = async () => {
+      throw Error("Test storage rejection");
+    };
+  });
+  await tap(a, "Notes");
+  const draft = a.getByLabel("New note");
+  await draft.fill("Remember");
+  await tap(a, "Add note");
+  await expect(a.getByRole("alert")).toContainText("Couldn’t save");
+  await expect(draft).toHaveValue("Remember");
+  await a.evaluate(() => {
+    const w = window as any;
+    w.sendEvent = w.restore;
+  });
+  await tap(a, "Add note");
+  await expect(a.locator("article")).toHaveText("Remember");
+  await relay.add(
+    true,
+    "notes",
+    { v: 1, kind: "add", text: "Failed" },
+    { failed: true },
+  );
+  await tap(a, "Retry");
+  await expect(a.getByRole("status")).toContainText("Retry failed");
+  await expect(a.locator("article")).toHaveCount(1);
+});

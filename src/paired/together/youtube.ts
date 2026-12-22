@@ -32,12 +32,12 @@ export function metadata(data: unknown): Info | undefined {
         ? data.author
         : "";
   if (
-    data.isLive ||
-    data.isLiveContent ||
-    data.isPremiere ||
+    data.isLive === true ||
+    data.isLiveContent === true ||
+    data.isPremiere === true ||
     data.liveBroadcastContent === "live" ||
     data.liveBroadcastContent === "upcoming" ||
-    /\b(live stream|livestream|live now|live radio|premiere starts)\b|🔴|24\s*\/\s*7/i.test(
+    /\b(live streams?|livestreams?|live now|live radio|premiere starts|live broadcast|live news)\b|🔴|24\s*\/\s*7/i.test(
       title,
     )
   )
@@ -60,7 +60,7 @@ async function inspect(id: string, signal: AbortSignal) {
   url.searchParams.set("url", "https://www.youtube.com/watch?v=" + id);
   url.searchParams.set("format", "json");
   const result = await fetch(url, {
-    signal,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     credentials: "omit",
     redirect: "error",
     referrerPolicy: "no-referrer",
@@ -174,19 +174,26 @@ export function mountPlayer(
     if (info) handlers.info(info);
     const YT = await load(signal);
     if (signal.aborted) return;
-    const node = document.createElement("div");
+    // Use the documented existing-iframe form. The Worker defaults to
+    // no-referrer, but YouTube needs the embedding site to identify itself.
+    // Send only our origin, never an invitation path or query.
+    const node = document.createElement("iframe");
+    const url = new URL("https://www.youtube.com/embed/" + id);
+    url.search = new URLSearchParams({
+      enablejsapi: "1",
+      playsinline: "1",
+      origin: location.origin,
+      controls: "1",
+      autoplay: "0",
+      rel: "0",
+    }).toString();
+    node.title = "YouTube music player";
+    node.referrerPolicy = "strict-origin";
+    node.allow = "autoplay; encrypted-media; fullscreen";
+    node.allowFullscreen = true;
+    node.src = url.href;
     host.replaceChildren(node);
     player = new YT.Player(node, {
-      width: "100%",
-      height: "100%",
-      videoId: id,
-      playerVars: {
-        playsinline: 1,
-        origin: location.origin,
-        controls: 1,
-        autoplay: 0,
-        rel: 0,
-      },
       events: {
         onReady: ({ target }: { target: Player }) => {
           if (!check(target)) return;

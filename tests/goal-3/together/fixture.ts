@@ -55,6 +55,7 @@ export const test = base.extend<{ relay: Relay }, { origin: string }>({
           res.end(f.type === "chunk" ? f.code : f.source);
           return;
         }
+        res.setHeader("Referrer-Policy", "no-referrer");
         res.setHeader("Content-Type", "text/html");
         res.end(
           `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/${css}"><div id="root"></div><script type="module" src="/${src}"></script>`,

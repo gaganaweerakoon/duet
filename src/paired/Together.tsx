@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import {
   ChevronRight,
   Headphones,
@@ -10,7 +9,7 @@ import { activities } from "./together/activities";
 import { Entries } from "./together/Entries";
 import { Drawing } from "@/live/features/us/Drawing";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Smile } from "lucide-react";
 import { moods, moodOf, type Pair } from "./together/events";
 import { Drawer, Delivery } from "./together/ui";
@@ -54,13 +53,19 @@ export function Mood({ pair, own }: { pair: Pair; own: boolean }) {
         aria-haspopup="dialog"
         onClick={() => set(true)}
       >
-        {current || (
+        {current ? (
+          <span className="block max-w-[28vw] truncate">{current}</span>
+        ) : (
           <>
             <Smile size={20} />
             Set mood
           </>
         )}
       </button>
+      {!open &&
+        pair.events.some((e) => e.kind === "mood" && e.own && e.failed) && (
+          <span className="text-xs text-destructive">Retry mood</span>
+        )}
       {open && (
         <Drawer title="My mood" close={close}>
           <div className="grid grid-cols-2 gap-2">
