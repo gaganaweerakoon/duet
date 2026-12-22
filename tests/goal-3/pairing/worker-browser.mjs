@@ -144,3 +144,99 @@ export async function checkBrowser(url) {
     await browser.close();
   }
 }
+
+// The media source is Chromium's deterministic camera/mic. No signaling,
+// device authentication, browser codecs or RTCPeerConnections are replaced.
+export async function checkCall(url) {
+  const browser = await chromium.launch({
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+    ],
+  });
+  const button = (p, name) => p.getByRole("button", { name, exact: true });
+  const tap = (p, name) => button(p, name).tap();
+  const ice = new Set();
+  try {
+    const [a, b] = await Promise.all(
+      [360, 412].map(async (width) => {
+        const p = await browser.newPage({
+          viewport: { width, height: 800 },
+          hasTouch: true,
+          isMobile: true,
+          ignoreHTTPSErrors: true,
+        });
+        p.setDefaultTimeout(25000);
+        p.on("response", (res) => {
+          if (res.url().endsWith("/api/v3/ice") && res.ok()) ice.add(p);
+        });
+        await p.goto(url);
+        return p;
+      }),
+    );
+    await a.getByLabel("Your name").fill("Sky");
+    await tap(a, "Create invitation");
+    const code = await a.getByLabel("Invitation code").inputValue();
+    await b.goto(url + "#invite=" + encodeURIComponent(code));
+    await b.getByLabel("Your name").fill("Forest");
+    await tap(b, "Confirm and join");
+    for (const p of [a, b]) await p.locator(".d-safety strong").waitFor();
+    const match = await a.locator(".d-safety strong").textContent();
+    assert(
+      match && match === (await b.locator(".d-safety strong").textContent()),
+    );
+    for (const p of [a, b]) await tap(p, "The codes match");
+    await tap(a, "Chat with Forest");
+    await tap(b, "Chat with Sky");
+    await tap(a, "Start video call");
+    await tap(b, "Answer");
+    for (const p of [a, b]) {
+      await expect
+        .poll(
+          () =>
+            p
+              .getByLabel("Partner stream")
+              .evaluate(
+                (el) =>
+                  el.videoWidth > 0 &&
+                  el.srcObject?.getAudioTracks().some((t) => !t.muted),
+              ),
+          { timeout: 25000 },
+        )
+        .toBe(true);
+      await p.evaluate(() => {
+        window.testTracks = document
+          .querySelector('video[aria-label="Self view"]')
+          .srcObject.getTracks();
+      });
+    }
+    assert.equal(ice.size, 2);
+    await tap(a, "Minimize call");
+    await tap(a, "Back");
+    await tap(a, "Us");
+    await tap(a, "Return to call");
+    await tap(b, "End call");
+    for (const p of [a, b])
+      await expect
+        .poll(
+          () =>
+            p.evaluate(
+              () =>
+                window.testTracks.length === 2 &&
+                window.testTracks.every((t) => t.readyState === "ended"),
+            ),
+          { timeout: 16000 },
+        )
+        .toBe(true);
+    await a.reload();
+    await tap(a, "Settings");
+    await tap(a, "End pairing");
+    await tap(a, "End pairing for both");
+    for (const p of [a, b]) await p.getByLabel("Your name").waitFor();
+    console.log(
+      "PASS packaged Worker call signaling, two authenticated ICE lookups, decoded audio and video, navigation and capture release.",
+    );
+  } finally {
+    await browser.close();
+  }
+}
