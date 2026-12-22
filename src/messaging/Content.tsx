@@ -179,11 +179,7 @@ export function Content({
     );
   }
   if (m.type === "audio")
-    return (
-      <div onErrorCapture={() => fail(true)}>
-        <Wave src={src} duration={m.duration} />
-      </div>
-    );
+    return <Wave src={src} duration={m.duration} />;
   if (m.type === "file")
     return (
       <a download={m.name || "Duet"} href={src} className="message-action">
