@@ -75,15 +75,6 @@ function releaseAssets(): Plugin {
 }
 export default defineConfig({
   build: { copyPublicDir: !paired },
-  // The paired Worker supplies the call server list at runtime. Avoid
-  // contacting a second hard-coded STUN provider in the release.
-  define: paired
-    ? {
-        "import.meta.env.VITE_DUET_STUN_URL": JSON.stringify(
-          process.env.VITE_DUET_STUN_URL ?? "",
-        ),
-      }
-    : undefined,
   plugins: [react(), tailwind(), signalingPlugin(), paired && releaseAssets()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   preview: {
