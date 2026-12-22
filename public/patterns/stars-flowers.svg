@@ -1,10 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 184" fill="none" stroke="#58977e" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.35" stroke-opacity=".24">
  <defs>
-  <g id="d">
-   <circle r="3"/>
-   <path d="M-2-3C-13-8-4-17 0-6C4-17 13-8 3-2C14-6 14 7 3 3C11 11 0 16 0 5C-3 16-13 9-4 3C-16 6-14-7-2-3Z"/>
-  </g>
-  <path id="s" d="M0-8Q1-1 6.5 0Q1 1 0 8Q-1 1-6.5 0Q-1-1 0-8Z"/>
+  <g id="d" opacity=".85"><g stroke="none"><path fill="#ff91b8" d="M0-3C-10-12-2-15 0-12C2-15 10-12 0-3Z" id="petal"/><use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(216)"/><use href="#petal" transform="rotate(288)"/><circle r="5" fill="#ff91b8"/><circle r="3.3" fill="#ed568d"/><circle r="2" fill="#ffe48a"/></g></g><g id="s" opacity=".92"><path d="M0-10 3-3.6 10-3 4.7 1.7 6.2 9 0 5.4-6.2 9-4.7 1.7-10-3-3-3.6Z" fill="#ffcf48" stroke="#e7a535" stroke-width="1.1" stroke-linejoin="round" stroke-opacity="1"/></g>
   <path id="b" d="M0-5 1.5-1.5 5 0 1.5 1.5 0 5-1.5 1.5-5 0-1.5-1.5Z"/>
   <g id="t">
    <path d="M0 15Q2 7 0 2M0 12Q-9 12-9 5Q-3 5 0 12ZM1 9Q7 8 8 3Q3 3 1 9ZM0 2Q-8 2-7-10L-3-7 0-13 3-7 7-10Q8 2 0 2Z"/>
