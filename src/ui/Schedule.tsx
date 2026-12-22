@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, Clock3, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,9 @@ export function Schedule() {
   const [text, setText] = useState(editing ? "" : db.draft);
   const [error, setError] = useState("");
   const submitted = useRef(false);
+  const [saved, markSaved] = useState(false);
+  const closeTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
   const pending = [...db.schedule].sort(
     (a, b) => (a.scheduled ?? 0) - (b.scheduled ?? 0),
   );
@@ -55,7 +58,10 @@ export function Schedule() {
             });
             selectReply("");
             if (!editing) patch(() => ({ draft: "" }));
-            home();
+            // Keep the sheet over the conversation for the second tap of a
+            // double-tap. Otherwise it can open the message underneath.
+            markSaved(true);
+            closeTimer.current = window.setTimeout(home, 240);
           }}
         >
           {quote && (
@@ -108,9 +114,12 @@ export function Schedule() {
               ? "Offline simulation is on. Messages wait until you reconnect."
               : "This demo sends while open or when you return."}
           </p>
-          <Button type="submit" disabled={!text.trim() || !when || !!error}>
+          <Button
+            type="submit"
+            disabled={saved || !text.trim() || !when || !!error}
+          >
             <CalendarClock />
-            Schedule message
+            {saved ? "Scheduled" : "Schedule message"}
           </Button>
         </form>
         <section aria-label="Pending messages" className="min-w-0">
