@@ -4,12 +4,62 @@ import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:https";
-import { request } from "node:http";
+import { request, createServer as httpServer } from "node:http";
+import { connect, type Socket } from "node:net";
+import { tmpdir } from "node:os";
 import { buildSync } from "esbuild";
 import { DatabaseSync } from "node:sqlite";
 
+// Two loopback-only CONNECT gateways simulate independent egress paths.
+// The target is pinned to this test's TLS listener, never supplied by the client.
+async function gateway(origin: string, source: string) {
+  const target = new URL(origin);
+  const server = httpServer((_, res) => res.writeHead(403).end());
+  const tunnels = new Set<Socket>();
+  server.on("connect", (req, client, head) => {
+    if (req.url !== target.host) return client.destroy();
+    const upstream = connect(
+      {
+        host: "127.0.0.1",
+        port: Number(target.port),
+        localAddress: source,
+      },
+      () => {
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (head.length) upstream.write(head);
+        client.pipe(upstream).pipe(client);
+      },
+    );
+    tunnels.add(upstream);
+    client.on("error", () => upstream.destroy());
+    client.on("close", () => upstream.destroy());
+    upstream.on("error", () => client.destroy());
+    upstream.on("close", () => {
+      tunnels.delete(upstream);
+      client.destroy();
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return {
+    proxy: {
+      server: "http://127.0.0.1:" + (server.address() as { port: number }).port,
+      bypass: "<-loopback>",
+    },
+    switchTo(address: string) {
+      source = address;
+      for (const tunnel of tunnels) tunnel.destroy();
+    },
+    close() {
+      for (const tunnel of tunnels) tunnel.destroy();
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+}
+
 async function fixture() {
-  const dir = mkdtempSync("test-results/tls-");
+  const dir = mkdtempSync(join(tmpdir(), "duet-tls-"));
   const key = join(dir, "key.pem"),
     cert = join(dir, "cert.pem"),
     db = join(dir, "pairs.sqlite");
@@ -44,6 +94,7 @@ async function fixture() {
     drop = "",
     drops = 0;
   const paths: string[] = [];
+  const routes = new Set<string>();
   const tls = createServer(
     { key: readFileSync(key), cert: readFileSync(cert) },
     (req, res) => {
@@ -59,6 +110,7 @@ async function fixture() {
       }
       if (!req.url?.startsWith("/api/v3/")) return res.writeHead(404).end();
       paths.push(req.url);
+      routes.add(req.socket.remoteAddress + req.url);
       const proxy = request(
         {
           hostname: "127.0.0.1",
@@ -109,6 +161,7 @@ async function fixture() {
     origin,
     db,
     paths,
+    routes,
     drop: (op: string) => (drop = op),
     drops: () => drops,
     restart: async () => {
@@ -139,11 +192,15 @@ test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline re
 }) => {
   test.setTimeout(120000);
   const host = await fixture();
+  const links = await Promise.all(
+    ["127.1.0.2", "127.2.0.2"].map((address) => gateway(host.origin, address)),
+  );
   const pages: Page[] = [];
   try {
     for (let i = 0; i < 3; i++) {
       const ctx = await browser.newContext({
         ignoreHTTPSErrors: true,
+        proxy: links[i]?.proxy,
         isMobile: true,
         hasTouch: true,
         viewport: { width: 360, height: 800 },
@@ -232,6 +289,22 @@ test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline re
         "second fixture",
       ].some((x) => content.includes(x)),
     ).toBe(false);
+    // Check decoded storage too. A base64 transport encoding alone must
+    // never satisfy a plaintext search, including the protected file body.
+    const chunks = db.prepare("SELECT body FROM d3_chunk").all();
+    expect(chunks.length).toBe(3);
+    for (const row of chunks)
+      expect(
+        Buffer.from(String(row.body), "base64").includes(Buffer.alloc(64, 91)),
+      ).toBe(false);
+    const events = db.prepare("SELECT body FROM d3_event WHERE ttl = 0").all();
+    expect(events.length).toBe(2);
+    for (const row of events) {
+      const bytes = Buffer.from(String(row.body), "base64");
+      expect(
+        bytes.includes("private fixture") || bytes.includes("second fixture"),
+      ).toBe(false);
+    }
     db.close();
     await b.context().setOffline(true);
     await b.evaluate(() =>
@@ -240,11 +313,20 @@ test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline re
     // Close the tab *before* it can dispatch. Reopen on the same device.
     const returning = await b.context().newPage();
     await b.close();
+    links[1].switchTo("127.3.0.2");
     pages.push(returning);
     await returning.context().setOffline(false);
     await returning.goto(host.origin);
     await state(returning, "paired");
     await expect.poll(() => has(a, "message"), { timeout: 15000 }).toBe(2);
+    for (const [source, operations] of [
+      ["127.1.0.2", ["create", "send", "put"]],
+      ["127.2.0.2", ["join", "send", "get"]],
+      ["127.3.0.2", ["sync", "send"]],
+    ] as const)
+      for (const op of operations) {
+        expect(host.routes).toContain(source + "/api/v3/" + op);
+      }
     await returning.context().setOffline(true);
     await a.context().setOffline(true);
     await returning.evaluate(() =>
@@ -332,6 +414,63 @@ test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline re
     await Promise.all(
       [...new Set(pages.map((p) => p.context()))].map((c) => c.close()),
     );
+    links.forEach((link) => link.close());
+    await host.close();
+  }
+});
+
+test("a send ACK survives restart before echo without skipping an earlier peer update", async ({
+  browser,
+}) => {
+  test.setTimeout(45000);
+  const host = await fixture();
+  const [a, b] = await Promise.all(
+    [1, 2].map(() => browser.newPage({ ignoreHTTPSErrors: true })),
+  );
+  try {
+    for (const p of [a, b]) {
+      await p.goto(host.origin);
+      await state(p, "new");
+    }
+    await a.evaluate(() => window.probe.create("Alpha"));
+    await a.waitForFunction(() => !!window.probe.invite);
+    await b.evaluate(
+      (code) => window.probe.join("Beta", code),
+      await a.evaluate(() => window.probe.invite),
+    );
+    for (const p of [a, b]) await state(p, "paired");
+    // Insert the peer row after A revalidates, before A reaches the server.
+    // Keep A from reading its echo, including on a fresh app load.
+    let blocked = false;
+    await a.route("**/api/v3/sync", (route) =>
+      blocked ? route.abort() : route.continue(),
+    );
+    await a.route(
+      "**/api/v3/send",
+      async (route) => {
+        blocked = true;
+        await b.evaluate(() => window.probe.send("note", { text: "between" }));
+        await expect.poll(() => has(b, "note")).toBe(1);
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await a.evaluate(() =>
+      window.probe.send("message", { text: "acknowledged" }),
+    );
+    await expect.poll(() => has(a, "message"), { timeout: 10000 }).toBe(1);
+    await a.reload();
+    await state(a, "paired");
+    expect(await has(a, "note")).toBe(0);
+    expect(await has(a, "message")).toBe(1);
+    blocked = false;
+    await expect.poll(() => has(a, "note"), { timeout: 10000 }).toBe(1);
+    expect(
+      await a.evaluate(() => window.probe.events.map((e) => e.kind)),
+    ).toEqual(["note", "message"]);
+    await expect.poll(() => has(b, "message")).toBe(1);
+  } finally {
+    await Promise.all([a.close(), b.close()]);
     await host.close();
   }
 });

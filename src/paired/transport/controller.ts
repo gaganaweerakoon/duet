@@ -8,6 +8,7 @@ import {
   unpack,
 } from "./crypto";
 import {
+  acknowledge,
   cache,
   cached,
   change,
@@ -432,9 +433,7 @@ export class Controller {
           ? { seq: existing.seq, at: existing.at }
           : await api("send", { event: job.id, ttl: 0, box: job.box });
         signal.throwIfAborted();
-        await modify(s, (x) => {
-          x.jobs = x.jobs.filter((j) => j.id !== job.id);
-        });
+        await acknowledge(s, job, ack);
         signal.throwIfAborted();
         if (existing)
           this.items.set(job.id, {
