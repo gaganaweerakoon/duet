@@ -1,548 +1,284 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { toast } from "sonner";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
-  Image,
-  Camera,
-  Music,
-  Mic,
-  FileText,
-  Sticker,
-  Smile,
-  Pencil,
-  Play,
-  Pause,
-  Video,
-  Trash2,
-  Send,
-  Circle,
-  CheckCircle2,
-  Upload,
   ArrowLeft,
   Download,
-  FolderOpen,
-  X,
   ZoomIn,
   ZoomOut,
-  ImagePlus,
+  FileText,
+  FolderOpen,
+  Play,
+  Music,
+  Link,
+  ImageOff,
+  ChevronRight,
 } from "lucide-react";
-import { Drawer, Page, IconButton, useTimer } from "./common";
+import { IconButton, Page } from "./common";
 import {
-  clock,
   useDuet,
   summary,
-  type Msg,
-  type Payload,
-  saveBlob,
-  picture,
-  stickerList,
+  clock,
   useSrc,
-  library,
   day,
   date,
+  time,
+  type Msg,
 } from "./model";
-import { cn } from "./lib/utils";
+import "./media-calls/media.css";
+export { Attach } from "./media-calls/Attach";
+export { Preview } from "./media-calls/Preview";
+export { Record } from "./media-calls/Record";
 
-export function Attach() {
-  const { go, send, home, view, db, patch, reply, selectReply } = useDuet();
-  const pick = useRef<HTMLInputElement>(null);
-  const [q, search] = useState("");
-  const [saving, busy] = useState(false);
-  const read = async (f: File) => {
-    if (f.size > 45_000_000)
-      return void toast("Choose a file under 45 MB for this demo");
-    busy(true);
-    try {
-      const src = await saveBlob(f);
-      if (view.name === "stickers") {
-        patch({ stickers: [src, ...db.stickers] });
-        toast("Added to your stickers");
-        return;
-      }
-      const type = f.type.startsWith("video/")
-        ? "video"
-        : f.type.startsWith("image/")
-          ? "photo"
-          : f.type.startsWith("audio/")
-            ? "audio"
-            : "file";
-      go("preview", { src, type, name: f.name, size: f.size }, true);
-    } catch {
-      toast.error("Could not read this file");
-    } finally {
-      busy(false);
-    }
-  };
-  function picker(accept: string, capture = false) {
-    const p = pick.current!;
-    p.value = "";
-    p.accept = accept;
-    if (capture) p.setAttribute("capture", "environment");
-    else p.removeAttribute("capture");
-    p.click();
-  }
-  const sticker = (p: Payload) => {
-    send({ ...p, reply: reply || undefined });
-    selectReply("");
-    home();
-  };
-  const items = [
-    { name: "Gallery", icon: Image, fn: () => go("photos") },
-    { name: "Camera", icon: Camera, fn: () => go("camera") },
-    { name: "File", icon: FileText, fn: () => picker("*/*") },
-    { name: "Audio", icon: Music, fn: () => picker("audio/*") },
-    { name: "Voice", icon: Mic, fn: () => go("record", false) },
-    { name: "Stickers", icon: Sticker, fn: () => go("stickers") },
-    { name: "GIFs", icon: Smile, fn: () => go("gifs") },
-    { name: "Draw", icon: Pencil, fn: () => go("draw") },
-  ];
-  return (
-    <Drawer
-      title={
-        (
-          {
-            photos: "Gallery",
-            attach: "Share",
-            camera: "Camera",
-            stickers: "Stickers",
-            gifs: "GIFs",
-          } as Record<string, string>
-        )[view.name]
-      }
-    >
-      <input
-        type="file"
-        ref={pick}
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) read(f);
-        }}
+const movie = (m: Msg) => m.type === "round" || m.type === "video";
+const groups: Record<string, string[]> = {
+  Photos: ["photo", "art", "sticker"],
+  Videos: ["video", "round"],
+  Files: ["file"],
+  Audio: ["audio", "song"],
+  Links: [],
+};
+const visual = (m: Msg) =>
+  !m.once && !!m.src && (groups.Photos.includes(m.type) || movie(m));
+
+function Thumb({ m }: { m: Msg }) {
+  const src = useSrc(m.src);
+  const [broken, fail] = useState(false);
+  if (broken || !m.src)
+    return (
+      <span className="grid place-items-center aspect-square">
+        <ImageOff aria-label="Unavailable" />
+      </span>
+    );
+  return movie(m) ? (
+    <>
+      <video
+        muted
+        playsInline
+        className="object-cover aspect-square size-full"
+        preload="metadata"
+        src={src}
+        onError={() => fail(true)}
       />
-      {saving && <div className="p-3">Saving on this device…</div>}
-      {view.name === "attach" ? (
-        <div className="grid grid-cols-4 gap-y-6 py-4">
-          {items.map(({ name, icon: Icon, fn }) => (
-            <button
-              key={name}
-              className="grid justify-items-center gap-2 font-medium text-sm"
-              onClick={fn}
-            >
-              <span className="size-14 bg-outgoing rounded-full grid place-items-center text-primary">
-                <Icon size={23} />
-              </span>
-              {name}
-            </button>
-          ))}
-        </div>
-      ) : view.name === "camera" ? (
-        <div className="grid gap-4 px-2">
-          <div className="rounded-2xl overflow-hidden relative">
-            <img
-              src={picture("bay")}
-              alt="Sample beach"
-              className="w-full max-h-64 object-cover"
-            />
-            <button
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-[#102F29]/85 text-white text-sm font-medium rounded-full px-4 py-3 whitespace-nowrap"
-              onClick={() =>
-                go("preview", { type: "photo", src: picture("bay") }, true)
-              }
-            >
-              Use sample photo
-            </button>
-          </div>
-          <Button onClick={() => picker("image/*", true)}>
-            <Camera />
-            Take photo
-          </Button>
-          <Button variant="secondary" onClick={() => picker("video/*", true)}>
-            <Video />
-            Record video
-          </Button>
-          <p className="caption">
-            Uses your device’s camera or file picker. Only choose test media.
-          </p>
-        </div>
-      ) : view.name === "photos" ? (
-        <div className="px-2">
-          <Button
-            className="w-full mb-4"
-            onClick={() => picker("image/*,video/*")}
-          >
-            <Upload />
-            Choose from device
-          </Button>
-          <h3>Sample photos</h3>
-          <div className="grid grid-cols-3 gap-1 mt-3">
-            {library.map((n) => (
-              <button
-                key={n}
-                onClick={() =>
-                  go("preview", { src: picture(n), type: "photo" }, true)
-                }
-              >
-                <img
-                  src={picture(n)}
-                  alt={n}
-                  className="rounded-lg w-full object-cover aspect-square"
-                />
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="px-1">
-          <Input
-            placeholder={"Search " + view.name}
-            value={q}
-            onChange={(e) => search(e.target.value)}
-          />
-          {view.name === "stickers" ? (
-            <>
-              <div className="grid grid-cols-4 my-3">
-                {db.stickers.map((src) => (
-                  <StickerItem key={src} src={src} />
-                ))}
-                {stickerList
-                  .filter(([, s]) => s.includes(q.toLowerCase()))
-                  .map(([e, s]) => (
-                    <button
-                      aria-label={s}
-                      key={e}
-                      className="text-[40px] aspect-square"
-                      onClick={() => sticker({ type: "sticker", text: e })}
-                    >
-                      {e}
-                    </button>
-                  ))}
-              </div>
-              <Button
-                className="w-full"
-                onClick={() => picker("image/webp,image/png,image/gif")}
-              >
-                <ImagePlus />
-                Import sticker
-              </Button>
-              <p className="caption py-3">
-                Choose an accessible WhatsApp WebP, PNG or GIF file.
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="grid grid-cols-3 my-4 gap-2">
-                {["heart", "sun", "party", "kiss", "love", "flower"]
-                  .filter((n) => n.includes(q.toLowerCase()))
-                  .map((n) => (
-                    <button
-                      key={n}
-                      onClick={() =>
-                        sticker({ type: "sticker", src: "/gifs/" + n + ".gif" })
-                      }
-                    >
-                      <img
-                        className="rounded-xl"
-                        alt={n}
-                        src={"/gifs/" + n + ".gif"}
-                      />
-                    </button>
-                  ))}
-              </div>
-              <Button
-                className="w-full"
-                variant="secondary"
-                onClick={() => picker("image/gif")}
-              >
-                Choose your GIF
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-    </Drawer>
+      <span className="absolute bottom-1 left-1 rounded-full px-1.5 py-1 bg-black/70 text-white flex items-center gap-1 text-xs">
+        <Play size={12} fill="white" />
+        {m.duration ? clock(m.duration) : null}
+      </span>
+    </>
+  ) : (
+    <img
+      className="object-cover aspect-square size-full"
+      alt={summary(m)}
+      src={src}
+      loading="lazy"
+      onError={() => fail(true)}
+    />
   );
 }
-function StickerItem({ src }: { src: string }) {
-  const { send, home, reply, selectReply } = useDuet(),
-    url = useSrc(src);
-  return (
-    <button
-      onClick={() => {
-        send({ type: "sticker", src, reply: reply || undefined });
-        selectReply("");
-        home();
-      }}
-    >
-      <img
-        className="aspect-square object-contain p-2"
-        alt="Imported sticker"
-        src={url}
-      />
-    </button>
-  );
-}
-export function Preview() {
-  const { view, send, home, back, reply, selectReply } = useDuet();
-  const { type, src, name, size } = view.value;
-  const url = useSrc(src);
-  const [caption, write] = useState(""),
-    [once, toggle] = useState(false),
-    [high, setHigh] = useState(true);
-  const photo = type === "photo",
-    video = type === "video",
-    visual = photo || video;
-  return (
-    <section className="page media-page">
-      <header className="bar">
-        <IconButton label="Cancel" icon={X} onClick={back} />
-        <h1>Send {type}</h1>
-      </header>
-      <div className="flex flex-col grow min-h-0 overflow-y-auto">
-        <div className="flex-1 min-h-36 flex items-center justify-center overflow-hidden">
-          {photo ? (
-            <img
-              className="w-full h-full object-contain"
-              src={url}
-              alt="Preview"
-            />
-          ) : video ? (
-            <video className="w-full h-full" src={url} controls playsInline />
-          ) : type === "audio" ? (
-            <audio controls src={url} />
-          ) : (
-            <p className="text-center break-all">
-              <FileText size={60} className="mx-auto mb-4" />
-              {name}
-            </p>
-          )}
-        </div>
-        {visual && (
-          <div className="px-5 shrink-0 pt-4">
-            {["High quality", "Original"].map((s, i) => (
-              <button
-                className="flex gap-4 text-left items-center w-full py-2"
-                key={s}
-                onClick={() => setHigh(!i)}
-              >
-                {high === !i ? (
-                  <CheckCircle2 className="text-[#AAEBC9]" />
-                ) : (
-                  <Circle />
-                )}
-                <div>
-                  <b>{s}</b>
-                  <div className="text-white/75 text-xs mt-1">
-                    {!size
-                      ? (i ? "4.6 MB · 4032 × 2688" : "748 KB · 2560 × 1707") +
-                        " · Example"
-                      : i
-                        ? (size / 1e6).toFixed(2) + " MB"
-                        : "Optimized size preview · No compression in demo"}
-                  </div>
-                </div>
-              </button>
-            ))}
-            <button
-              className="flex gap-3 items-center w-full py-3 border-t border-white/20 mt-2"
-              onClick={() => toggle(!once)}
-            >
-              {once ? <CheckCircle2 className="text-[#AAEBC9]" /> : <Circle />}
-              View once {once && <small>Demo only</small>}
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="p-3 flex items-center gap-2 bottomsafe">
-        {visual ? (
-          <Input
-            disabled={once}
-            value={once ? "" : caption}
-            onChange={(e) => write(e.target.value)}
-            placeholder="Add a caption"
-            className="bg-white/10 rounded-full border-0 text-white placeholder:text-white/60"
-          />
-        ) : (
-          <span className="grow truncate">{name}</span>
-        )}
-        <IconButton
-          label="Send attachment"
-          icon={Send}
-          className="bg-[#AAEBC9] text-[#102F29]"
-          onClick={() => {
-            send({
-              type,
-              src,
-              name,
-              text: once ? "" : caption,
-              once,
-              quality: high ? "High quality" : "Original",
-              reply: reply || undefined,
-            });
-            selectReply("");
-            home();
-          }}
-        />
-      </div>
-    </section>
-  );
-}
+
 export function Viewer() {
-  const { view, db, back, jump } = useDuet(),
-    m = view.value as Msg;
-  const [zoom, setZoom] = useState(false);
-  const media = m.once
-    ? [m]
-    : db.msgs.filter(
-        (a) =>
-          !a.once &&
-          a.src &&
-          ["photo", "art", "video", "round", "sticker"].includes(a.type),
-      );
-  const [pos, choose] = useState(
+  const { view, db, back, jump } = useDuet();
+  const initial = view.value as Msg;
+  const [media] = useState(() =>
+    initial.once || !visual(initial) ? [initial] : db.msgs.filter(visual),
+  );
+  const [pos, select] = useState(() =>
     Math.max(
-      media.findIndex((a) => a.id === m.id),
       0,
+      media.findIndex((m) => m.id === initial.id),
     ),
   );
-  const msg = media[pos] || m,
-    url = useSrc(msg.src);
-  const tx = useRef(0),
-    video = ["round", "video"].includes(msg.type);
+  const msg = media[pos] ?? initial;
+  const url = useSrc(msg.src);
+  const [zoom, setZoom] = useState(false);
+  const [broken, fail] = useState(false);
+  const origin = useRef<{ x: number; y: number } | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const choose = (i: number) => {
+    if (i < 0 || i >= media.length || i === pos) return;
+    fail(false);
+    setZoom(false);
+    select(i);
+  };
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (el) {
+      el.scrollLeft = zoom ? (el.scrollWidth - el.clientWidth) / 2 : 0;
+      el.scrollTop = zoom ? (el.scrollHeight - el.clientHeight) / 2 : 0;
+    }
+    strip.current
+      ?.querySelector("[aria-current=true]")
+      ?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [pos, zoom]);
+  useEffect(() => {
+    if (url) return;
+    const id = setTimeout(() => fail(true), 5000);
+    return () => clearTimeout(id);
+  }, [url, msg.id]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (zoom || e.target instanceof HTMLVideoElement) return;
+      if (e.key === "ArrowRight") choose(pos + 1);
+      if (e.key === "ArrowLeft") choose(pos - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   return (
-    <section className="page media-page">
+    <section className="page media-page mc-viewer" aria-label="Media viewer">
       <header className="bar">
         <IconButton label="Back" icon={ArrowLeft} onClick={back} />
-        <div className="grow">
+        <div className="min-w-0 grow">
           <h1>{msg.own ? "You" : db.name}</h1>
-          <span className="text-sm">
-            {day(msg.at)} ·{" "}
-            {new Date(msg.at).toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </span>
+          <div className="text-xs text-white/80 truncate">
+            {day(msg.at)} · {time(msg.at)}
+          </div>
         </div>
-        {!video && (
+        {!movie(msg) && !broken && (
           <IconButton
             label={zoom ? "Zoom out" : "Zoom in"}
             icon={zoom ? ZoomOut : ZoomIn}
+            disabled={!url}
             onClick={() => setZoom(!zoom)}
           />
         )}
-        {!msg.once && (
+        {!msg.once && url && (
           <a
-            href={url}
+            className="grid size-12 shrink-0 place-items-center rounded-full"
             download={msg.name || "Duet"}
-            className="size-12 grid place-items-center"
             aria-label="Download"
+            href={url}
           >
-            <Download size={21} />
+            <Download size={22} />
           </a>
         )}
       </header>
       <div
+        key={msg.id}
         className="grow min-h-0 overflow-auto"
-        onTouchStart={(e) => (tx.current = e.touches[0].clientX)}
+        style={{ touchAction: zoom ? "pan-x pan-y" : "pan-y" }}
+        ref={stage}
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          origin.current =
+            e.touches.length === 1 &&
+            !zoom &&
+            (!movie(msg) ||
+              t.clientY < e.currentTarget.getBoundingClientRect().bottom - 54)
+              ? { x: t.clientX, y: t.clientY }
+              : null;
+        }}
+        onTouchCancel={() => {
+          origin.current = null;
+        }}
         onTouchEnd={(e) => {
-          const dx = e.changedTouches[0].clientX - tx.current;
-          if (Math.abs(dx) > 55 && !zoom)
-            choose(
-              Math.min(media.length - 1, Math.max(0, pos - Math.sign(dx))),
-            );
+          if (!origin.current) return;
+          const t = e.changedTouches[0],
+            dx = t.clientX - origin.current.x,
+            dy = t.clientY - origin.current.y;
+          origin.current = null;
+          if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy) * 1.5)
+            choose(pos - Math.sign(dx));
         }}
       >
-        {video ? (
+        {broken || !url ? (
+          <div
+            className="h-full flex flex-col gap-3 items-center justify-center text-center p-4"
+            role="status"
+          >
+            <ImageOff />
+            {broken ? "Media unavailable on this device" : "Opening…"}
+          </div>
+        ) : movie(msg) ? (
           <video
-            className="w-full h-full"
+            className="size-full"
+            aria-label={summary(msg)}
             src={url}
             controls
             autoPlay
             playsInline
+            controlsList={msg.once ? "nodownload" : undefined}
+            onError={() => fail(true)}
           />
         ) : (
           <img
-            alt={msg.text || "Media"}
             src={url}
+            className={
+              zoom
+                ? "max-w-none w-[220%] h-[220%] object-contain"
+                : "size-full object-contain"
+            }
+            alt={msg.text || msg.name || "Media"}
             onDoubleClick={() => setZoom(!zoom)}
-            className={cn(
-              "max-w-none object-contain",
-              zoom ? "w-[185%] min-h-full" : "w-full h-full",
-            )}
+            onError={() => fail(true)}
           />
         )}
       </div>
-      <div className="p-4 flex flex-col items-center text-center bottomsafe">
-        <p className="max-h-24 overflow-auto break-words">{msg.text}</p>
+      <footer className="bottomsafe pt-2 shrink-0 text-center">
+        {msg.text && (
+          <p className="max-h-[12dvh] overflow-auto break-words whitespace-pre-wrap px-4">
+            {msg.text}
+          </p>
+        )}
         {msg.once ? (
-          <p className="text-sm py-4">
-            View once · This preview closes when you go back.
+          <p className="px-4 py-3 text-sm">
+            View once demo · This preview closes when you go back.
           </p>
         ) : (
           <>
-            <button
-              className="p-3 text-[#AAEBC9] text-sm"
-              onClick={() => jump(msg.id)}
-            >
-              Go to message
-            </button>
-            <div className="flex gap-1 overflow-auto max-w-full">
-              {media.map((it, i) => (
+            <div className="flex items-center justify-center gap-4 text-sm">
+              <span className="text-white/75 tabular-nums" aria-live="polite">
+                {pos + 1} of {media.length}
+              </span>
+              <button
+                className="min-h-12 text-[#aaebc9]"
+                onClick={() => jump(msg.id)}
+              >
+                Go to message
+              </button>
+            </div>
+            <div ref={strip} className="flex gap-1 px-3 overflow-x-auto">
+              {media.map((m, i) => (
                 <button
-                  key={it.id}
-                  className={cn(
-                    "shrink-0 border-2 rounded-lg overflow-hidden",
-                    i === pos
-                      ? "border-[#AAEBC9]"
-                      : "border-transparent opacity-60",
-                  )}
-                  onClick={() => {
-                    choose(i);
-                    setZoom(false);
-                  }}
+                  key={m.id}
+                  aria-label={"Show " + summary(m) + ", " + (i + 1)}
+                  aria-current={i === pos}
+                  className="relative shrink-0 size-13 rounded-lg overflow-hidden border-2 border-transparent opacity-65 aria-current:border-[#aaebc9] aria-current:opacity-100"
+                  onClick={() => choose(i)}
                 >
-                  <Thumb m={it} small />
+                  <Thumb m={m} />
                 </button>
               ))}
             </div>
           </>
         )}
-      </div>
+      </footer>
     </section>
   );
 }
-function Thumb({ m, small = false }: { m: Msg; small?: boolean }) {
-  const src = useSrc(m.src);
-  const cls = cn("object-cover aspect-square", small ? "size-10" : "w-full");
-  return m.type === "video" || m.type === "round" ? (
-    <div className="relative">
-      <video muted playsInline className={cls} src={src} />
-      <Play className="play-overlay" fill="white" />
-    </div>
-  ) : (
-    <img className={cls} alt={summary(m)} src={src} />
-  );
-}
+
+// The registry unmounts the gallery while a viewer covers it. Scope its position
+// to that history entry, so a new visit or a reset starts on Photos.
+const positions = new WeakMap<object, { tab: string; scroll: number }>();
 export function Gallery() {
-  const { db, go, jump } = useDuet();
-  const [tab, choose] = useState("Photos");
-  const groups: Record<string, string[]> = {
-    Photos: ["photo", "art"],
-    Videos: ["video", "round"],
-    Files: ["file"],
-    Audio: ["audio", "song"],
-    Links: [],
-  };
+  const { db, view, go, jump } = useDuet();
+  const [tab, change] = useState(positions.get(view)?.tab ?? "Photos");
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const pane = root.current?.parentElement;
+    if (!pane) return;
+    pane.scrollTop = positions.get(view)?.scroll ?? 0;
+  }, [view]);
   const entries = db.msgs
     .filter(
       (m) =>
         !m.once &&
-        (groups[tab].includes(m.type) ||
-          (tab === "Links" && /https?:\/\//.test(m.text))),
+        ((groups[tab].includes(m.type) && (m.type !== "sticker" || m.src)) ||
+          (tab === "Links" && /https?:\/\//i.test(m.text))),
     )
     .reverse();
-  const type = tab === "Photos" || tab === "Videos";
+  const grid = tab === "Photos" || tab === "Videos";
   const period = (m: Msg) =>
     m.at >= date(6, 0, 0)
       ? "Last 7 days"
@@ -550,215 +286,137 @@ export function Gallery() {
           month: "long",
           year: "numeric",
         });
+  const grouped = new Map<string, Msg[]>();
+  for (const m of entries) {
+    const k = period(m);
+    if (!grouped.has(k)) grouped.set(k, []);
+    grouped.get(k)!.push(m);
+  }
+  function open(m: Msg) {
+    positions.set(view, {
+      tab,
+      scroll: root.current?.parentElement?.scrollTop ?? 0,
+    });
+    go("viewer", m);
+  }
   return (
     <Page title="Shared media">
-      <Tabs value={tab} onValueChange={choose}>
+      <Tabs
+        ref={root}
+        value={tab}
+        onValueChange={(t) => {
+          change(t);
+          root.current?.parentElement?.scrollTo(0, 0);
+        }}
+        className="mc-gallery"
+      >
         <TabsList
           variant="line"
-          className="flex w-full sticky top-0 bg-card rounded-none min-h-13 z-10 px-2"
+          aria-label="Shared media filters"
+          className="sticky top-0 z-10 bg-background w-full min-h-13 px-1 rounded-none gap-0"
         >
           {Object.keys(groups).map((t) => (
             <TabsTrigger
               value={t}
               key={t}
-              className="px-1 data-[state=active]:text-primary after:bg-primary"
+              className="px-0 min-w-0 text-[13px] text-muted-foreground data-[state=active]:text-primary after:bg-primary"
             >
               {t}
             </TabsTrigger>
           ))}
         </TabsList>
-        <div className="px-2 pb-6">
-          {!entries.length && (
-            <div className="grid justify-items-center text-center py-20 gap-4">
-              <FolderOpen size={42} className="text-primary" />
-              <h2>No {tab.toLowerCase()} yet</h2>
-              <Button onClick={() => go("attach")}>Share something</Button>
-            </div>
-          )}
-          {Array.from(new Set(entries.map(period))).map((d) => (
-            <div key={d}>
-              <h3 className="px-2 py-3">{d}</h3>
-              <div className={type ? "grid grid-cols-3 gap-1" : "space-y-1"}>
-                {entries
-                  .filter((m) => period(m) === d)
-                  .map((m) =>
-                    type ? (
-                      <button
-                        className="rounded-lg overflow-hidden"
-                        key={m.id}
-                        onClick={() => go("viewer", m)}
-                      >
-                        <Thumb m={m} />
-                      </button>
-                    ) : (
-                      <button
-                        className="row bg-card"
-                        key={m.id}
-                        onClick={() => jump(m.id)}
-                      >
-                        <FileText />
-                        <span className="truncate">{summary(m)}</span>
-                      </button>
-                    ),
-                  )}
+        {Object.keys(groups).map((t) => (
+          <TabsContent value={t} key={t} className="px-1.5 pb-4">
+            {!entries.length ? (
+              <div className="flex flex-col items-center py-14 text-center gap-4">
+                <span className="rounded-full bg-outgoing text-primary size-16 grid place-items-center">
+                  <FolderOpen size={30} />
+                </span>
+                <h2>No {tab.toLowerCase()} yet</h2>
+                <p className="caption max-w-60">
+                  Items shared in this chat appear here. View-once items are
+                  excluded.
+                </p>
+                <Button onClick={() => go("attach")}>Share something</Button>
               </div>
-            </div>
-          ))}
-        </div>
+            ) : (
+              Array.from(grouped, ([key, items]) => (
+                <div key={key}>
+                  <h3 className="px-2 py-3">{key}</h3>
+                  <div
+                    className={
+                      grid ? "grid grid-cols-3 gap-1" : "surface divide-y"
+                    }
+                  >
+                    {items.map((m) =>
+                      grid ? (
+                        <button
+                          className="relative rounded-md overflow-hidden aspect-square bg-card"
+                          aria-label={summary(m)}
+                          key={m.id}
+                          onClick={() => open(m)}
+                        >
+                          <Thumb m={m} />
+                        </button>
+                      ) : (
+                        <Entry
+                          key={m.id}
+                          msg={m}
+                          tab={tab}
+                          jump={() => jump(m.id)}
+                        />
+                      ),
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </TabsContent>
+        ))}
       </Tabs>
     </Page>
   );
 }
-export function Record() {
-  const { view, send, home, back, reply, selectReply } = useDuet();
-  const round = !!view.value;
-  const [status, change] = useState<
-    "idle" | "pending" | "recording" | "paused" | "ready"
-  >("idle");
-  const recorder = useRef<MediaRecorder | null>(null),
-    stream = useRef<MediaStream | null>(null),
-    el = useRef<HTMLVideoElement>(null);
-  const [blob, result] = useState<Blob>(),
-    [url, source] = useState("");
-  const live = useRef(true);
-  const seconds = useTimer(status === "recording");
-  const stop = () => {
-    stream.current?.getTracks().forEach((t) => t.stop());
-    if (el.current) el.current.srcObject = null;
-  };
-  useEffect(
-    () => () => {
-      live.current = false;
-      stop();
-    },
-    [],
-  );
-  useEffect(() => {
-    if (blob) {
-      const src = URL.createObjectURL(blob);
-      source(src);
-      return () => URL.revokeObjectURL(src);
-    }
-  }, [blob]);
-  async function start() {
-    change("pending");
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: round ? { facingMode: "user" } : false,
-      });
-      stream.current = s;
-      if (!live.current) {
-        stop();
-        return;
-      }
-      if (el.current) el.current.srcObject = s;
-      const r = new MediaRecorder(s);
-      recorder.current = r;
-      const chunks: Blob[] = [];
-      r.ondataavailable = (e) => chunks.push(e.data);
-      r.onstop = () => {
-        if (live.current) {
-          result(new Blob(chunks, { type: r.mimeType }));
-          change("ready");
-        }
-        stop();
-      };
-      r.start();
-      change("recording");
-    } catch {
-      stop();
-      change("idle");
-      toast(
-        "Recording unavailable. Allow access in your browser or use a sample.",
-      );
-    }
-  }
-  useEffect(() => {
-    if (seconds >= 60 && recorder.current?.state === "recording")
-      recorder.current.stop();
-  }, [seconds]);
-  async function finish() {
-    try {
-      send({
-        type: round ? "round" : "audio",
-        src: blob ? await saveBlob(blob) : "/shore.mp3",
-        duration: blob ? seconds : 18,
-        reply: reply || undefined,
-      });
-      selectReply("");
-      home();
-    } catch {
-      toast("Unable to store recording");
-    }
-  }
+function Entry({
+  msg: m,
+  tab,
+  jump,
+}: {
+  msg: Msg;
+  tab: string;
+  jump: () => void;
+}) {
+  const isFile = tab === "Files";
+  const url = useSrc(isFile ? m.src : undefined);
+  const Icon = isFile ? FileText : tab === "Links" ? Link : Music;
   return (
-    <Drawer title={round ? "Video message" : "Voice message"}>
-      <div className="grid justify-items-center gap-4 py-4">
-        {round && (
-          <video
-            className="size-48 rounded-full object-cover bg-black"
-            ref={el}
-            muted={status !== "ready"}
-            src={url || undefined}
-            autoPlay={status !== "ready"}
-            controls={status === "ready"}
-            playsInline
-          />
-        )}
-        {status === "idle" ? (
-          <>
-            <p className="text-sm text-muted-foreground px-3 text-center">
-              Record up to one minute on this phone. Use test content only.
-            </p>
-            <Button onClick={start}>
-              {round ? <Video /> : <Mic />}Start recording
-            </Button>
-            {!round && (
-              <Button variant="secondary" onClick={finish}>
-                Send sample audio
-              </Button>
-            )}
-          </>
-        ) : status === "pending" ? (
-          <p>Waiting for permission…</p>
+    <div className="flex items-center pr-1">
+      <button className="row min-w-0" onClick={jump}>
+        <Icon className="text-primary shrink-0" size={20} />
+        <span className="min-w-0 grow">
+          <span className="block truncate font-medium">
+            {tab === "Links" ? m.text : m.name || summary(m)}
+          </span>
+          <span className="block text-sm text-muted-foreground">
+            {day(m.at)} · {time(m.at)}
+            {m.duration ? " · " + clock(m.duration) : ""}
+          </span>
+        </span>
+        {!isFile && <ChevronRight size={18} />}
+      </button>
+      {isFile &&
+        (url ? (
+          <a
+            className="shrink-0 grid place-items-center size-12 text-primary"
+            href={url}
+            download={m.name || "Duet"}
+            aria-label={"Download " + m.name}
+          >
+            <Download size={20} />
+          </a>
         ) : (
-          <>
-            <p className="font-mono text-2xl">{clock(seconds)}</p>
-            {status === "ready" && !round && (
-              <audio src={url} controls className="max-w-full" />
-            )}
-            <div className="flex gap-3">
-              <IconButton label="Discard" icon={Trash2} onClick={back} />
-              {status === "ready" ? (
-                <Button onClick={finish}>
-                  <Send />
-                  Send recording
-                </Button>
-              ) : (
-                <>
-                  <IconButton
-                    icon={status === "paused" ? Play : Pause}
-                    label={status === "paused" ? "Resume" : "Pause"}
-                    onClick={() => {
-                      if (status === "paused") {
-                        recorder.current?.resume();
-                        change("recording");
-                      } else {
-                        recorder.current?.pause();
-                        change("paused");
-                      }
-                    }}
-                  />
-                  <Button onClick={() => recorder.current?.stop()}>
-                    Finish
-                  </Button>
-                </>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-    </Drawer>
+          <small>Unavailable</small>
+        ))}
+    </div>
   );
 }
