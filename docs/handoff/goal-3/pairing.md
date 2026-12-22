@@ -89,11 +89,13 @@ Use one origin per trial. Moving to a different hostname or browser profile lose
 - Add a plan, draw from both phones, delete a Note and reopen. Send `/hug` and `/kiss` while the receiving chat is closed. Return once and check effects stay out of history and search. Enable reduced motion and repeat.
 - Use disposable content only. Record browser versions, network types, call results and failed steps. Leave invitation codes, safety codes, device headers, uploaded files and personal content out of logs and screenshots.
 
-## Verification checkpoints
+## Verification and field limits
 
-- Pairing checkpoint `413339b` passed all six service and HTTPS tests. These cover concurrent claims, replay, cancellation and expiry, quotas and deletion, short-lived ICE credentials, lost responses, a real Node process restart, disconnected writes and revocation before replay. The HTTPS test removes WebRTC and exercises two independent Chromium profiles.
-- Combined candidate `8886932` built the client and portable Worker and passed 42 paired tests with the opt-in live embed skipped. Local workerd and D1 served the application over HTTPS, including WebRTC-disabled sticker and Note exchange. A separate browser run used generated microphone and camera tracks over a real peer connection, checked playback in both directions and verified capture stopped. The external YouTube iframe API returned a proxy tunnel error when tested separately in this workspace.
-- These are controlled browser and local runtime checks. Actual Android hardware, mobile carrier transitions, real TURN, private Site deployment, live music playback and a two-account trial still need the owner’s environment.
+- [Pairing #15](https://github.com/gaganaweerakoon/duet/pull/15) passed seven service and HTTPS tests. The restart test reproduced a missing local send on the previous version. It now blocks sync after acceptance, reloads, verifies the cached send, restores sync and checks the earlier peer update appears in order. A separate test checks three encrypted file chunks and two durable event bodies after decoding their storage encoding.
+- The first combined run at `04a4fb4` passed 55 Stage 3 tests, with the opt-in live player check skipped. Two separate live attempts failed to reach the official iframe and oEmbed endpoints with a proxy tunnel error. The timing, consent, call interruption and error tests use a deterministic player. There is no verified real song playback or guarantee that a given link is a song.
+- The first legacy run exposed delayed audio labels, a low-contrast color transition, an interrupted local save and a fast reload losing the chat route. The original test assertions remain intact. The focused run passed 18 checks. An additional 24 fast reloads followed by browser or in-app Back passed after moving direct chat history setup to entry initialization.
+- [Integration #16](https://github.com/gaganaweerakoon/duet/pull/16) records the release SHA, final suite results and package checks. Match the full commit in README.md to that review. For a clean rebuild, check out that SHA, run `npm ci`, then `npm run package:stage3`.
+- These are controlled browser and local runtime checks. Physical phones, independent carrier and Wi-Fi networks, real TURN, private Site deployment, live YouTube playback and a two-account trial require the owner's environment.
 
 ## Integration inputs
 
@@ -101,12 +103,10 @@ The candidate starts from Stage 2 [#11](https://github.com/gaganaweerakoon/duet/
 
 | Component | Included source revision | Review |
 | --- | --- | --- |
-| Pairing | `1947e1a2719e87430e9228851f1675960d134811` | `goal-3/pairing` |
+| Pairing | `49ff480e0e4415fae71c25c7e3629edb74f9a6e0` | [#15](https://github.com/gaganaweerakoon/duet/pull/15) |
 | Chat | `7e890f851546d7ead8855dad3f2ca2a5473e291a` | [#14](https://github.com/gaganaweerakoon/duet/pull/14) |
 | Together | `310db19d5b992ba5644017eb6996941ec8dc8809` | [#13](https://github.com/gaganaweerakoon/duet/pull/13) |
-| UI | `7dce9527edbedd667f843cf1751d37ba2ab2b664` | [#12](https://github.com/gaganaweerakoon/duet/pull/12) |
-
-The earlier candidate `31add6c` passed 50 paired checks, including the two viewport walkthroughs and recovery from an interrupted module download. The live embed check is opt-in. Re-run on the revision identified by the ZIP filename and README before a phone trial.
+| UI | `7c0e72fafc0ea50bd211621a5f8c2f62511276c3` | [#12](https://github.com/gaganaweerakoon/duet/pull/12) |
 
 For additional HTTPS verification on the combined source, use the following commands after the build. The first command runs the Worker module and D1, including file boundaries, mobile sessions without WebRTC and a separate call with Chromium capture sources. The remaining checks run production Node behind temporary TLS terminators. The shared listening check uses a deterministic player with real relay messages.
 
