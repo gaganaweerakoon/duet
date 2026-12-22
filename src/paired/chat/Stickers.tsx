@@ -36,19 +36,21 @@ function Tile({
       >
         {url && <img alt="" src={url} loading="lazy" />}
       </button>
-      <div className="dc-flex justify-center">
-        <Icon
-          label={item.favorite ? "Unfavorite sticker" : "Favorite sticker"}
-          icon={Star}
-          fill={item.favorite}
-          onClick={() => void library.modify(item.id, "favorite")}
-        />
-        <Icon
-          label="Remove sticker"
-          icon={Trash2}
-          onClick={() => void library.modify(item.id, "remove")}
-        />
-      </div>
+      {!item.linked && (
+        <div className="dc-flex justify-center">
+          <Icon
+            label={item.favorite ? "Unfavorite sticker" : "Favorite sticker"}
+            icon={Star}
+            fill={item.favorite}
+            onClick={() => void library.modify(item.id, "favorite")}
+          />
+          <Icon
+            label="Remove sticker"
+            icon={Trash2}
+            onClick={() => void library.modify(item.id, "remove")}
+          />
+        </div>
+      )}
     </li>
   );
 }
@@ -216,15 +218,21 @@ export function Stickers({
   const operation = useRef<AbortController | null>(null);
   useEffect(() => () => operation.current?.abort(), []);
   const { items, notice, sync, scanning, supported } = library;
+  useEffect(() => {
+    void library.run("auto");
+  }, []);
+  const [limit, more] = useState(60);
   const view =
-    tab === "All"
-      ? items
-      : tab === "Recents"
+    tab === "WhatsApp"
+      ? items.filter((item) => item.linked)
+      : tab === "All"
         ? items
-            .filter((s) => s.recent)
-            .sort((a, b) => b.recent - a.recent)
-            .slice(0, 18)
-        : items.filter((s) => s.favorite);
+        : tab === "Recents"
+          ? items
+              .filter((s) => s.recent)
+              .sort((a, b) => b.recent - a.recent)
+              .slice(0, 18)
+          : items.filter((s) => s.favorite);
   async function handle(input: Sticker | File) {
     if (operation.current) return;
     const controller = new AbortController();
@@ -255,7 +263,7 @@ export function Stickers({
           reply,
           () => work("Sending…"),
         );
-        await library.modify(input.id, "recent");
+        if (!input.linked) await library.modify(input.id, "recent");
         if (!controller.signal.aborted) done();
       }
     } catch {
@@ -314,7 +322,7 @@ export function Stickers({
         }}
       />
       <div className="dc-flex gap-2 flex-wrap">
-        {["All", "Recents", "Favorites"].map((label) => (
+        {["All", "WhatsApp", "Recents", "Favorites"].map((label) => (
           <button
             key={label}
             aria-pressed={label === tab}
@@ -340,7 +348,7 @@ export function Stickers({
       )}
       {view.length ? (
         <ul className="dc-tiles">
-          {view.map((item) => (
+          {view.slice(0, limit).map((item) => (
             <Tile
               key={item.id}
               item={item}
@@ -393,12 +401,17 @@ export function Stickers({
         notice && <p role="status">{notice}</p>
       )}
       <div className="dc-box">
+        {view.length > limit && (
+          <Button variant="outline" onClick={() => more(limit + 60)}>
+            Show more stickers
+          </Button>
+        )}
         <b>WhatsApp stickers</b>
         {sync ? (
           <>
             <p className="dc-hint">
               Selected folder · {sync.handle.name}. Duet checks this folder on
-              launch and resume while permitted.
+              opening the tray and when you return to Duet.
             </p>
             <Button
               disabled={scanning}
@@ -416,8 +429,9 @@ export function Stickers({
         ) : supported ? (
           <>
             <p className="dc-hint">
-              Choose only an accessible sticker folder. Duet will check its WebP
-              files on launch and resume. If your phone blocks folders, use
+              Choose Internal storage → Android → media → com.whatsapp →
+              WhatsApp → Media → WhatsApp Stickers. Duet displays WebP files
+              directly from this folder. If your phone blocks folders, use
               Import stickers instead.
             </p>
             <Button
@@ -430,7 +444,8 @@ export function Stickers({
         ) : (
           <p className="dc-hint">
             Folder sync isn’t available in this browser. Use Import stickers to
-            select WebP files from an accessible folder.
+            select WebP files under Android → media → com.whatsapp → WhatsApp →
+            Media → WhatsApp Stickers.
           </p>
         )}
       </div>

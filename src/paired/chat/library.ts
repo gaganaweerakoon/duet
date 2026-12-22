@@ -11,6 +11,7 @@ export type Sticker = {
   name: string;
   favorite: boolean;
   recent: number;
+  linked?: boolean;
 };
 type Directory = FileSystemDirectoryHandle & {
   entries(): AsyncIterableIterator<
@@ -64,6 +65,7 @@ async function sticker(f: File): Promise<Sticker> {
   };
 }
 export function useLibrary() {
+  const [linked, display] = useState<Sticker[]>([]);
   const [items, show] = useState<Sticker[]>([]);
   const [notice, tell] = useState("");
   const [sync, enabled] = useState<Folder>();
@@ -151,6 +153,7 @@ export function useLibrary() {
     try {
       if (kind === "disable") {
         await del("folder", store());
+        display([]);
         enabled(undefined);
         tell("Folder sync off. Saved stickers stay on this device.");
         return;
@@ -170,6 +173,7 @@ export function useLibrary() {
       let config: Folder | undefined;
       if (kind === "enable" && choose) {
         const handle = await choose.call(window);
+        display([]);
         task.signal.throwIfAborted();
         config = { id: crypto.randomUUID(), handle, seen: [] };
         await set("folder", config, store());
@@ -180,53 +184,51 @@ export function useLibrary() {
       if (permission !== "granted" && kind === "manual")
         permission = await handle.requestPermission({ mode: "read" });
       if (permission !== "granted") {
+        display([]);
         tell(
           "Folder access lost. Refresh to allow access or import selected files.",
         );
         return;
       }
-      const known = new Set(config.seen),
-        next: string[] = [],
-        files: File[] = [];
-      let skipped = 0,
-        bounded = false,
-        entries = 0;
+      // Keep only browser file references. Never copy a linked folder into IndexedDB.
+      const next: Sticker[] = [];
+      const known = new Set(config.seen);
+      let added = 0;
       for await (const [name, entry] of handle.entries()) {
         task.signal.throwIfAborted();
-        if (++entries > 3000) {
-          bounded = true;
-          break;
-        }
-        if (entry.kind !== "file" || !name.toLowerCase().endsWith(".webp"))
-          continue;
+        if (entry.kind !== "file" || !/\.webp$/i.test(name)) continue;
         try {
-          const f = await entry.getFile();
-          const stamp = JSON.stringify([name, f.lastModified, f.size]);
-          if (known.has(stamp)) {
-            next.push(stamp);
-            continue;
-          }
-          if (files.length >= 120) {
-            bounded = true;
-            continue;
-          }
-          files.push(f);
-          next.push(stamp);
+          const file = await entry.getFile();
+          if (!file.size || file.size > STICKER_LIMIT) continue;
+          const id = JSON.stringify([name, file.lastModified, file.size]);
+          if (!known.has(id)) added++;
+          next.push({
+            id,
+            name: safeName(name),
+            file,
+            linked: true,
+            favorite: false,
+            recent: 0,
+          });
         } catch {
-          skipped++;
+          /* File removed during scan. */
         }
       }
-      const stats = await ingest(files, task.signal);
       task.signal.throwIfAborted();
       if ((await folder())?.id !== config.id) return;
-      await set("folder", { ...config, seen: next }, store());
-      tell(
-        "Folder checked · " +
-          result(stats.n, stats.dup, stats.invalid + skipped, stats.full) +
-          (bounded
-            ? ". Scan limited to 3,000 entries and 120 new files. Import remaining files manually."
-            : ""),
+      await set(
+        "folder",
+        { ...config, seen: next.map((item) => item.id) },
+        store(),
       );
+      if (task.signal.aborted) return;
+      display(
+        next.sort(
+          (a, b) =>
+            (b.file as File).lastModified - (a.file as File).lastModified,
+        ),
+      );
+      tell(kind === "manual" ? "Folder checked · " + added + " added" : "");
     } catch (e) {
       if (!task.signal.aborted)
         tell(
@@ -259,7 +261,7 @@ export function useLibrary() {
     };
   }, []);
   return {
-    items,
+    items: [...items, ...linked],
     notice,
     sync,
     scanning,

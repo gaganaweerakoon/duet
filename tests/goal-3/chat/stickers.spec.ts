@@ -174,7 +174,10 @@ test("opt-in folder handle persists, rescans on launch and resume, handles denia
   await expect(btn(a, "Send sticker one.webp")).toBeVisible();
   await click(a, "Refresh folder");
   await expect(a.getByText(/Folder checked · 0 added/)).toBeVisible();
+  await a.keyboard.press("Escape");
   await add("two", "blue");
+  await click(a, "Stickers");
+  await expect(btn(a, "Send sticker two.webp")).toBeVisible();
   await a.reload();
   await click(a, "Stickers");
   await expect(btn(a, "Send sticker two.webp")).toBeVisible();
@@ -195,6 +198,6 @@ test("opt-in folder handle persists, rescans on launch and resume, handles denia
   await add("four", "yellow");
   await a.reload();
   await click(a, "Stickers");
-  await expect(dialog(a).locator(".dc-tile")).toHaveCount(3);
+  await expect(dialog(a).locator(".dc-tile")).toHaveCount(0);
   await expect(btn(a, "Refresh folder")).toHaveCount(0);
 });
