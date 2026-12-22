@@ -1,9 +1,10 @@
 import {
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
-  type PointerEvent,
+  memo,
+  useMemo,
+  type RefObject,
 } from "react";
 import { toast } from "sonner";
 import {
@@ -17,51 +18,30 @@ import {
   Send,
   CheckCheck,
   Clock,
+  ClockPlus,
   Check,
   Pin,
   Reply,
   X,
   ArrowDown,
-  FileText,
-  ArrowUpRight,
-  Headphones,
-  Play,
-  CircleDot,
   WifiOff,
   Radio,
   Ellipsis,
 } from "lucide-react";
-import { IconButton, Face, Wave } from "./common";
+import { IconButton, Face } from "./common";
 import { Textarea } from "./components/ui/textarea";
 import { cn } from "./lib/utils";
-import {
-  useDuet,
-  useSrc,
-  day,
-  summary,
-  time,
-  type Msg,
-  picture,
-} from "./model";
+import { useDuet, summary, time, type Msg, picture } from "./model";
 
-// Android can deliver a synthetic click to a sheet opened under a held finger.
-// Cancel that gesture's release before it activates a sheet action.
-function consumeRelease() {
-  const cleanup = new AbortController();
-  const options = { capture: true, passive: false, signal: cleanup.signal };
-  document.addEventListener(
-    "touchend",
-    (e) => {
-      if (e.cancelable) e.preventDefault();
-      cleanup.abort();
-    },
-    options,
-  );
-  for (const name of ["touchcancel", "touchstart"])
-    document.addEventListener(name, () => cleanup.abort(), options);
-}
+import "./messaging/thread.css";
+import { Content, LinkCard } from "./messaging/Content";
+import { useTimeline } from "./messaging/useTimeline";
+import { usePress } from "./messaging/usePress";
+
+export { LinkCard };
+
 function Meta({ m }: { m: Msg }) {
-  const I = {
+  const Receipt = {
     sent: Check,
     queued: Clock,
     delivered: CheckCheck,
@@ -70,9 +50,14 @@ function Meta({ m }: { m: Msg }) {
   return (
     <span className="meta">
       {m.edited ? "Edited  " : ""}
-      {time(m.at)}
+      <time
+        dateTime={new Date(m.at).toISOString()}
+        title={new Date(m.at).toLocaleString()}
+      >
+        {time(m.at)}
+      </time>
       {m.own && (
-        <I
+        <Receipt
           size={16}
           aria-label={m.status}
           className={m.status === "read" ? "text-primary" : ""}
@@ -81,90 +66,46 @@ function Meta({ m }: { m: Msg }) {
     </span>
   );
 }
-export function LinkCard({ url }: { url: string }) {
-  const [ready, show] = useState(url.startsWith("https://unsplash.com"));
-  let u;
-  try {
-    u = new URL(url);
-  } catch {
-    return null;
-  }
+function group(a?: Msg, b?: Msg) {
   return (
-    <div className="mt-2 overflow-hidden bg-card/65 rounded-[11px]">
-      {ready ? (
-        <a
-          href={u.href}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="block"
-        >
-          {u.hostname === "unsplash.com" && (
-            <img
-              alt=""
-              src={picture("forest")}
-              className="w-full h-28 object-cover"
-            />
-          )}
-          <span className="p-2 flex gap-2 items-center font-semibold text-sm">
-            {u.hostname === "unsplash.com"
-              ? "Unsplash · Beautiful free images"
-              : u.hostname}
-            <ArrowUpRight size={16} />
-          </span>
-        </a>
-      ) : (
-        <button
-          onClick={() => show(true)}
-          className="p-2 text-sm font-medium text-primary"
-        >
-          Preview {u.hostname}
-        </button>
-      )}
-    </div>
+    !!a &&
+    !!b &&
+    a.own === b.own &&
+    b.at >= a.at &&
+    b.at - a.at < 300000 &&
+    !a.reaction &&
+    a.type !== "call" &&
+    b.type !== "call"
   );
 }
-function Bubble({ m }: { m: Msg }) {
-  const { db, go, edit, jump, selectReply, selectEdit, focus } = useDuet();
-  const reply = db.msgs.find((z) => z.id === m.reply);
-  const src = useSrc(m.src),
-    url = m.text.match(/https?:\/\/[^\s]+/i)?.[0];
-  const press = useRef({ x: 0, y: 0, timeout: 0, block: false }),
-    [swipe, setSwipe] = useState(0);
-  const open = () => go("actions", m.id);
-  function down(e: PointerEvent) {
-    if (e.button !== 0 || (e.target as HTMLElement).closest("input")) return;
-    clearTimeout(press.current.timeout);
-    press.current = {
-      block: false,
-      x: e.clientX,
-      y: e.clientY,
-      timeout: window.setTimeout(() => {
-        press.current.block = true;
-        if (e.pointerType === "touch") consumeRelease();
-        open();
-      }, 490),
-    };
-  }
-  function move(e: PointerEvent) {
-    if (!e.buttons) return;
-    const { x, y, timeout } = press.current;
-    const dx = e.clientX - x,
-      dy = e.clientY - y;
-    if (Math.abs(dx) + Math.abs(dy) > 9) clearTimeout(timeout);
-    if (Math.abs(dy) < 28 && Math.abs(dx) > 12 && e.pointerType !== "mouse") {
-      press.current.block = true;
-      setSwipe(Math.max(-66, Math.min(66, dx)));
-    }
-  }
-  function up(cancel = false) {
-    clearTimeout(press.current.timeout);
-    if (!cancel && Math.abs(swipe) > 45) {
+type Model = RefObject<ReturnType<typeof useDuet>>;
+const Bubble = memo(function Bubble({
+  m,
+  reply,
+  name,
+  model,
+  joined,
+  follows,
+}: {
+  m: Msg;
+  reply?: Msg;
+  name: string;
+  model: Model;
+  joined: boolean;
+  follows: boolean;
+}) {
+  const url = m.text
+    ?.match(/\bhttps?:\/\/[^\s<>"]+/i)?.[0]
+    .replace(/[.,!?;:]+$/, "");
+  const open = () => model.current.go("actions", m.id);
+  const { handlers, offset: swipe } = usePress(open, {
+    swipe: () => {
+      const { selectEdit, selectReply, focus } = model.current;
       selectEdit("");
       selectReply(m.id);
       focus();
-    }
-    setSwipe(0);
-  }
+    },
+  });
   const multimedia = ["photo", "video", "round", "art", "sticker"].includes(
     m.type,
   );
@@ -173,117 +114,55 @@ function Bubble({ m }: { m: Msg }) {
       id={m.id}
       className={cn(
         "message flex relative group items-center",
+        joined && "joined",
+        follows && "continues",
         m.own ? "justify-end" : "justify-start",
-        m.reaction && "pb-[17px]",
+        m.reaction && "pb-[23px]",
       )}
     >
-      {swipe !== 0 && <Reply className="absolute text-primary" size={20} />}
+      {swipe !== 0 && (
+        <Reply
+          aria-hidden
+          className={cn(
+            "absolute text-primary",
+            swipe > 0 ? "left-2" : "right-2",
+          )}
+          size={20}
+        />
+      )}
       <div
         tabIndex={0}
         className={cn(
           "bubble",
           m.own ? "own" : "theirs",
           multimedia && !m.once && "media",
-          m.type === "sticker" && "sticker",
-          m.type === "round" && "round",
+          !m.once && m.type === "sticker" && "sticker",
+          !m.once && m.type === "round" && "round",
           m.type === "audio" && "voice",
         )}
         style={{ transform: swipe ? "translateX(" + swipe + "px)" : undefined }}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={() => up()}
-        onPointerCancel={() => up(true)}
-        onPointerLeave={(e) => {
-          if (e.pointerType === "mouse") up(true);
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          clearTimeout(press.current.timeout);
-          if (!press.current.block) {
-            press.current.block = true;
-            consumeRelease();
-            open();
-          }
-        }}
-        onClickCapture={(e) => {
-          if (press.current.block) {
-            e.stopPropagation();
-            e.preventDefault();
-            press.current.block = false;
-          }
-        }}
+        {...handlers}
         onClick={(e) => {
           if (!(e.target as Element).closest("button,a,input")) open();
         }}
         onKeyDown={(e) => {
-          if (e.target === e.currentTarget && e.key === "Enter") open();
+          if (e.target === e.currentTarget && ["Enter", " "].includes(e.key)) {
+            e.preventDefault();
+            open();
+          }
         }}
       >
         {m.reply && (
-          <button onClick={() => jump(m.reply!)} className="quote">
-            <strong>{reply?.own ? "You" : db.name}</strong>
+          <button
+            disabled={!reply}
+            onClick={() => model.current.jump(m.reply!)}
+            className="quote"
+          >
+            {reply && <strong>{reply.own ? "You" : name}</strong>}
             <span>{summary(reply)}</span>
           </button>
         )}
-        {m.once ? (
-          <button
-            className="flex items-center gap-2 font-medium py-1"
-            disabled={m.opened}
-            onClick={() => {
-              if (!m.opened) {
-                edit(m.id, { opened: true, src: undefined });
-                go("viewer", m);
-              }
-            }}
-          >
-            <CircleDot size={21} /> {m.opened ? "Opened" : "View once"}
-          </button>
-        ) : multimedia ? (
-          m.type === "sticker" && !src ? (
-            <span className="emoji">{m.text}</span>
-          ) : (
-            <button
-              className="media-tile"
-              aria-label={"Open " + summary(m)}
-              onClick={() => go("viewer", m)}
-            >
-              {["video", "round"].includes(m.type) ? (
-                <>
-                  <video muted playsInline src={src} />
-                  <Play fill="white" className="play-overlay" />
-                </>
-              ) : (
-                <img
-                  draggable="false"
-                  src={src}
-                  alt={m.text || "Shared image"}
-                />
-              )}
-            </button>
-          )
-        ) : m.type === "audio" ? (
-          <Wave src={src || ""} duration={m.duration} />
-        ) : m.type === "file" ? (
-          <a download={m.name} href={src} className="flex gap-2 py-1">
-            <FileText className="shrink-0 text-primary" />
-            {m.name}
-          </a>
-        ) : m.type === "call" || m.type === "song" ? (
-          <button
-            className="flex gap-2 py-1 items-center"
-            onClick={() =>
-              go(
-                m.type === "call" ? "call" : "listen",
-                m.type === "call"
-                  ? { video: m.text.includes("Video") }
-                  : m.text,
-              )
-            }
-          >
-            {m.type === "song" ? <Headphones /> : <Phone size={18} />}
-            {m.text}
-          </button>
-        ) : null}
+        <Content m={m} model={model} key={m.src} />
         {m.text && !["call", "song", "sticker"].includes(m.type) && !m.once && (
           <div className="body-text">
             {m.text}
@@ -295,14 +174,35 @@ function Bubble({ m }: { m: Msg }) {
           <button
             className="reaction"
             title="Remove reaction"
-            onClick={() => edit(m.id, { reaction: undefined })}
+            aria-label={"Remove reaction " + m.reaction}
+            onClick={() => {
+              model.current.edit(m.id, { reaction: undefined });
+              toast("Reaction removed", {
+                id: "undo-reaction",
+                action: {
+                  label: "Undo",
+                  onClick: () =>
+                    model.current.patch((d) => ({
+                      msgs: d.msgs.map((item) =>
+                        item.id === m.id && !item.reaction
+                          ? { ...item, reaction: m.reaction }
+                          : item,
+                      ),
+                    })),
+                },
+              });
+            }}
           >
             {m.reaction}
           </button>
         )}
       </div>
       <button
-        className={cn("action-peek", m.own && "order-first")}
+        className={cn(
+          "action-peek",
+          m.type !== "text" && "media-actions",
+          m.own && "order-first",
+        )}
         onClick={open}
         aria-label={"Message options for " + summary(m)}
       >
@@ -310,8 +210,13 @@ function Bubble({ m }: { m: Msg }) {
       </button>
     </div>
   );
-}
+});
 export function Chat({ mini }: { mini: boolean }) {
+  const data = useDuet();
+  const model = useRef(data);
+  useLayoutEffect(() => {
+    model.current = data;
+  });
   const {
     db,
     patch,
@@ -325,60 +230,41 @@ export function Chat({ mini }: { mini: boolean }) {
     selectEdit,
     view,
     typing,
-  } = useDuet();
-  const area = useRef<HTMLDivElement>(null),
-    input = useRef<HTMLTextAreaElement>(null),
-    [far, setFar] = useState(false);
-  const [round, mode] = useState(false),
-    timer = useRef(0),
-    held = useRef(false);
-  const quote = db.msgs.find((m) => m.id === (editing || reply)),
-    pin = db.msgs.find((m) => m.id === db.pinned);
+    recording,
+  } = data;
+  const input = useRef<HTMLTextAreaElement>(null);
+  const { area, days, far, latest, track, unread, firstUnread } = useTimeline(
+    db.msgs,
+    db.schedule,
+  );
+  const [round, mode] = useState(false);
+  const byId = useMemo(() => new Map(db.msgs.map((m) => [m.id, m])), [db.msgs]);
+  const quote = byId.get(editing || reply),
+    pin = byId.get(db.pinned);
+  const lastSubmit = useRef(-Infinity);
+  const cancel = () => (editing ? selectEdit("") : selectReply(""));
   const submit = () => {
     const text = db.draft.trim();
     if (!text) return;
-    if (editing) edit(editing, { text, edited: true });
-    else send({ text, reply: reply || undefined });
-    patch({ draft: "" });
-    selectEdit("");
-    selectReply("");
-    input.current?.focus();
-  };
-  const last = db.msgs.at(-1);
-  const days = new Map<string, Msg[]>();
-  for (const msg of db.msgs) {
-    const label = day(msg.at);
-    if (!days.has(label)) days.set(label, []);
-    days.get(label)!.push(msg);
-  }
-  const bottom = () => {
-    if (area.current) area.current.scrollTop = area.current.scrollHeight;
-  };
-  useLayoutEffect(() => {
-    if (quote || last?.own || !far) bottom();
-  }, [last?.id, quote?.id, db.pinned]);
-  useLayoutEffect(() => {
-    const el = input.current;
-    if (el) {
-      el.style.height = "24px";
-      el.style.height = Math.min(116, el.scrollHeight) + "px";
+    lastSubmit.current = performance.now();
+    if (editing) {
+      edit(editing, { text, edited: true });
+      selectEdit("");
+    } else {
+      send({ text, reply: reply || undefined });
+      patch({ draft: "", draftReply: undefined });
     }
-    if (!far) bottom();
+    input.current?.focus({ preventScroll: true });
+  };
+  useLayoutEffect(() => {
+    const el = input.current!;
+    el.style.height = "24px";
+    el.style.height = Math.min(120, el.scrollHeight) + "px";
   }, [db.draft]);
-  useEffect(() => {
-    const el = area.current!;
-    const ob = new ResizeObserver(() => {
-      if (!far) bottom();
-    });
-    ob.observe(el);
-    ob.observe(el.firstElementChild!);
-    return () => ob.disconnect();
-  }, [far]);
   const sendOrRecord = () => {
-    if (held.current) {
-      held.current = false;
+    // The send button becomes a mic at the same coordinates after sending.
+    if (performance.now() - lastSubmit.current < 350 && !db.draft.trim())
       return;
-    }
     if (db.draft.trim()) submit();
     else {
       mode(!round);
@@ -392,16 +278,17 @@ export function Chat({ mini }: { mini: boolean }) {
     }
   };
   const openLong = () => {
-    if (db.draft.trim()) {
-      if (!editing) go("schedule");
-    } else go("record", round);
+    if (editing) return;
+    if (db.draft.trim()) go("schedule");
+    else go("record", round);
   };
+  const inactive = view.name !== "chat" && !mini;
+  const { handlers } = usePress(openLong, {
+    tap: sendOrRecord,
+    disabled: inactive,
+  });
   return (
-    <main
-      className="chat"
-      aria-hidden={view.name !== "chat" && !mini}
-      inert={view.name !== "chat" && !mini}
-    >
+    <main className="chat" aria-hidden={inactive} inert={inactive}>
       <header className="bar chatbar">
         <button
           aria-label="Open profile and shared media"
@@ -419,10 +306,17 @@ export function Chat({ mini }: { mini: boolean }) {
               {db.name}
             </b>
             <span
-              className="text-primary text-[13px] font-medium block"
+              className="presence text-primary text-[13px] font-medium block"
               aria-live="polite"
             >
-              {db.offline ? "Offline" : typing ? "Typing…" : "Online"}
+              {db.offline
+                ? "Offline"
+                : recording
+                  ? "Recording…"
+                  : typing
+                    ? "Typing…"
+                    : "Online"}{" "}
+              · Demo
             </span>
           </span>
         </button>
@@ -446,6 +340,7 @@ export function Chat({ mini }: { mini: boolean }) {
         <div className="flex bg-card border-t items-center px-3">
           <button
             className="flex min-w-0 flex-1 gap-2 text-sm text-primary items-center py-2.5"
+            aria-label={"Pinned message: " + summary(pin)}
             onClick={() => jump(pin.id)}
           >
             <Pin size={16} />
@@ -479,23 +374,31 @@ export function Chat({ mini }: { mini: boolean }) {
         <div
           ref={area}
           className="timeline"
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            setFar(el.scrollHeight - el.clientHeight - el.scrollTop > 125);
-          }}
+          onScroll={track}
+          role="region"
+          aria-label="Conversation"
+          tabIndex={0}
         >
           <div className="messages">
-            {Array.from(days, ([label, items]) => (
-              <div key={label} className="message-day">
+            {days.map(({ key, label, items }) => (
+              <div key={key} className="message-day">
                 <div className="date">
                   <span>{label}</span>
                 </div>
-                {items.map((m) => (
-                  <Bubble m={m} key={m.id} />
+                {items.map((m, i) => (
+                  <Bubble
+                    m={m}
+                    key={m.id}
+                    reply={byId.get(m.reply ?? "")}
+                    name={db.name}
+                    model={model}
+                    joined={group(items[i - 1], m)}
+                    follows={group(m, items[i + 1])}
+                  />
                 ))}
               </div>
             ))}
-            {!last && (
+            {!db.msgs.length && (
               <div className="py-16 text-center text-muted-foreground">
                 Your conversation starts here.
               </div>
@@ -504,15 +407,26 @@ export function Chat({ mini }: { mini: boolean }) {
         </div>
         <div className="composer-wrap">
           {far && (
-            <IconButton
-              label="Latest message"
-              icon={ArrowDown}
-              onClick={bottom}
-              className="absolute right-4 -top-14 bg-card shadow-md"
-            />
+            <div className="absolute right-4 -top-14 flex items-center">
+              {unread > 0 && (
+                <button
+                  onClick={firstUnread}
+                  className="new-messages"
+                  aria-live="polite"
+                >
+                  {unread} new {unread === 1 ? "message" : "messages"}
+                </button>
+              )}
+              <IconButton
+                label="Latest message"
+                icon={ArrowDown}
+                onClick={latest}
+                className="bg-card shadow-md"
+              />
+            </div>
           )}
           {quote && (
-            <div className="flex items-center p-2 bg-card mb-2 rounded-2xl">
+            <div className="draft-context flex items-center p-2 bg-card mb-2 rounded-2xl">
               <span className="quote flex-1 min-w-0">
                 <strong>
                   {editing
@@ -521,15 +435,7 @@ export function Chat({ mini }: { mini: boolean }) {
                 </strong>
                 <span>{summary(quote)}</span>
               </span>
-              <IconButton
-                label="Cancel"
-                icon={X}
-                onClick={() => {
-                  if (editing) patch({ draft: "" });
-                  selectReply("");
-                  selectEdit("");
-                }}
-              />
+              <IconButton label="Cancel" icon={X} onClick={cancel} />
             </div>
           )}
           <div className="composer">
@@ -547,11 +453,17 @@ export function Chat({ mini }: { mini: boolean }) {
                 value={db.draft}
                 onChange={(e) => patch({ draft: e.target.value })}
                 onKeyDown={(e) => {
+                  if (e.key === "Escape" && (editing || reply)) {
+                    e.stopPropagation();
+                    cancel();
+                  }
                   if (
                     e.key === "Enter" &&
                     !e.shiftKey &&
                     !e.nativeEvent.isComposing &&
-                    matchMedia("(pointer:fine)").matches
+                    (e.ctrlKey ||
+                      e.metaKey ||
+                      matchMedia("(pointer:fine)").matches)
                   ) {
                     e.preventDefault();
                     submit();
@@ -560,7 +472,15 @@ export function Chat({ mini }: { mini: boolean }) {
                 rows={1}
                 maxLength={4000}
               />
-              <IconButton label="Us" icon={Heart} onClick={() => go("us")} />
+              {db.draft.trim() && !editing ? (
+                <IconButton
+                  label="Schedule"
+                  icon={ClockPlus}
+                  onClick={() => go("schedule")}
+                />
+              ) : (
+                <IconButton label="Us" icon={Heart} onClick={() => go("us")} />
+              )}
               {!db.draft.trim() && (
                 <IconButton
                   label="Camera"
@@ -571,39 +491,26 @@ export function Chat({ mini }: { mini: boolean }) {
             </div>
             <IconButton
               className="send"
+              disabled={!!editing && !db.draft.trim()}
               label={
-                db.draft.trim()
-                  ? editing
-                    ? "Save edit"
-                    : "Send"
-                  : round
-                    ? "Video message"
-                    : "Voice message"
+                editing
+                  ? "Save edit"
+                  : db.draft.trim()
+                    ? "Send"
+                    : round
+                      ? "Video message"
+                      : "Voice message"
               }
               icon={
-                db.draft.trim() ? (editing ? Check : Send) : round ? Radio : Mic
+                editing ? Check : db.draft.trim() ? Send : round ? Radio : Mic
               }
-              onPointerDown={(e) => {
-                held.current = false;
-                if (e.pointerType === "mouse") e.preventDefault();
-                timer.current = window.setTimeout(() => {
-                  held.current = true;
-                  if (e.pointerType === "touch") consumeRelease();
-                  openLong();
-                }, 410);
-              }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                clearTimeout(timer.current);
-                if (!held.current) {
-                  held.current = true;
-                  consumeRelease();
+              {...handlers}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.shiftKey) {
+                  e.preventDefault();
                   openLong();
                 }
               }}
-              onPointerCancel={() => clearTimeout(timer.current)}
-              onPointerUp={() => clearTimeout(timer.current)}
-              onPointerLeave={() => clearTimeout(timer.current)}
               onClick={sendOrRecord}
             />
           </div>

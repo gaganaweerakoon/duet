@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { get, set, clear, keys, del } from "idb-keyval";
 import { toast } from "sonner";
+import { nextEvent, pendingFor, reconcile } from "./messaging/delivery";
 
 export type Kind =
   | "text"
@@ -35,6 +36,7 @@ export type Msg = {
   opened?: boolean;
   status?: "queued" | "sent" | "delivered" | "read";
   scheduled?: number;
+  sentAt?: number;
   quality?: string;
   name?: string;
 };
@@ -47,24 +49,24 @@ export const date = (days: number, h: number, m: number) => {
   return d.setHours(h, m, 0, 0);
 };
 export function day(at: number) {
-  return at >= date(0, 0, 0)
-    ? "Today"
-    : at >= date(1, 0, 0)
-      ? "Yesterday"
-      : new Date(at).toLocaleDateString(undefined, {
-          day: "numeric",
-          month: "short",
-        });
+  const value = new Date(at);
+  const key = value.setHours(0, 0, 0, 0);
+  if (key === date(0, 0, 0)) return "Today";
+  if (key === date(1, 0, 0)) return "Yesterday";
+  return value.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year:
+      value.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined,
+  });
 }
+const timestamp = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 export const time = (at: number) =>
-  new Date(at)
-    .toLocaleTimeString([], {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: false,
-    })
-    .replace(/^0/, "")
-    .replace(/^:/, "0:");
+  timestamp.format(at).replace(/^0(?=[1-9])/, "");
 export const clock = (s: number) =>
   Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 export function summary(m?: Msg) {
@@ -84,7 +86,8 @@ export function summary(m?: Msg) {
           call: "Call",
           text: "Message",
           sticker: "Sticker",
-        }[m.type]
+        }[m.type] ||
+        "Unsupported message"
     : "Message removed";
 }
 export const library = [
@@ -211,7 +214,12 @@ function initial() {
   };
 }
 export type Stroke = { d: string; color: string; width: number };
-export type DB = ReturnType<typeof initial>;
+export type DB = ReturnType<typeof initial> & {
+  draftReply?: string;
+  draftEdit?: string;
+  savedDraft?: { draft: string; draftReply?: string };
+  pendingReply?: { id: string; at: number };
+};
 type View = { name: string; value?: any };
 type Data = {
   call?: View;
@@ -229,6 +237,7 @@ type Data = {
   editing: string;
   selectEdit: (key: string) => void;
   typing: boolean;
+  recording?: boolean;
   reset: () => void;
   focus: () => void;
 };
@@ -243,66 +252,139 @@ export async function saveBlob(b: Blob) {
     throw Error("Could not save to this browser. Check storage and try again.");
   }
 }
-export function useSrc(src = "") {
-  const [value, setValue] = useState<{ src: string; url: string }>();
+function localUrl(src: string) {
+  if (!src) return;
+  try {
+    const url = new URL(src, location.href);
+    if (
+      url.origin === location.origin &&
+      (url.protocol === location.protocol || url.protocol === "blob:")
+    )
+      return src;
+  } catch {
+    return;
+  }
+}
+
+export function useMediaSource(src = "") {
+  const [value, setValue] = useState<{ src: string; url?: string }>();
+  const stored = src.startsWith("blob-");
   useEffect(() => {
-    if (!src.startsWith("blob-")) return;
+    if (!stored) return;
     let live = true,
       url = "";
     get<Blob>(src)
       .then((b) => {
-        if (b && live) {
-          url = URL.createObjectURL(b);
-          setValue({ src, url });
-        }
+        if (!live) return;
+        if (b instanceof Blob && b.size) url = URL.createObjectURL(b);
+        setValue({ src, url });
       })
-      .catch(() => toast.error("Media unavailable"));
+      .catch(() => {
+        if (live) setValue({ src });
+      });
     return () => {
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [src]);
-  return src.startsWith("blob-")
-    ? value?.src === src
-      ? value.url
-      : undefined
-    : src || undefined;
+  }, [src, stored]);
+  if (!stored) return { url: localUrl(src), loading: false };
+  return value?.src === src
+    ? { url: value.url, loading: false }
+    : { url: undefined, loading: true };
 }
+export function useSrc(src = "") {
+  return useMediaSource(src).url;
+}
+function restoreDraft(d: DB): Partial<DB> {
+  return {
+    draft: d.savedDraft?.draft ?? "",
+    draftReply: d.savedDraft?.draftReply,
+    draftEdit: undefined,
+    savedDraft: undefined,
+  };
+}
+
+// A target can disappear through the shared actions sheet while composing.
+function checkComposer(db: DB) {
+  let next = db;
+  if (
+    db.draftEdit &&
+    !db.msgs.some((m) => m.id === db.draftEdit && m.own && m.type === "text")
+  )
+    next = { ...db, ...restoreDraft(db) };
+  if (next.draftReply && !next.msgs.some((m) => m.id === next.draftReply))
+    next = { ...next, draftReply: undefined };
+  return next;
+}
+
 export function Provider({ children }: { children: React.ReactNode }) {
-  const [db, setDB] = useState(initial),
+  const [db, setDB] = useState<DB>(initial),
     [loaded, load] = useState(false);
-  const [views, nav] = useState<View[]>([]),
-    [typing, type] = useState(false);
-  const [reply, selectReply] = useState(""),
-    [editing, selectEdit] = useState("");
-  const latest = useRef(db),
-    timer = useRef(0),
-    count = useRef(0);
-  latest.current = db;
+  const [views, nav] = useState<View[]>([]);
+  const [activity, setActivity] = useState<string>();
+  const storage = useRef(true);
+  const [session, nextSession] = useState(0);
+  const reply = db.draftReply ?? "",
+    editing = db.draftEdit ?? "";
+  const selectReply = (draftReply: string) => patch({ draftReply });
+  const selectEdit = (draftEdit: string) =>
+    patch((d) => {
+      if (!draftEdit) return d.draftEdit ? restoreDraft(d) : {};
+      return {
+        draftEdit,
+        savedDraft: d.savedDraft ?? {
+          draft: d.draft,
+          draftReply: d.draftReply,
+        },
+      };
+    });
   const patch: Data["patch"] = (p) =>
-    setDB((d) => ({ ...d, ...(typeof p === "function" ? p(d) : p) }));
+    setDB((d) => {
+      const delta = typeof p === "function" ? p(d) : p;
+      const next = { ...d, ...delta };
+      return delta.msgs || delta.draftReply || delta.draftEdit
+        ? checkComposer(next)
+        : next;
+    });
   const edit: Data["edit"] = (key, p) =>
     patch((d) => ({
       msgs: d.msgs.map((m) => (m.id === key ? { ...m, ...p } : m)),
     }));
-  const focus = () =>
-    setTimeout(() => document.getElementById("message")?.focus(), 70);
+  const focusTimer = useRef(0);
+  const focus = () => {
+    window.clearTimeout(focusTimer.current);
+    focusTimer.current = window.setTimeout(
+      () => document.getElementById("message")?.focus({ preventScroll: true }),
+      70,
+    );
+  };
   useEffect(() => {
     get<DB>("duet-v1")
       .then((saved) => {
-        if (saved) setDB({ ...initial(), ...saved });
+        if (saved)
+          setDB(
+            checkComposer(reconcile({ ...initial(), ...saved }, Date.now())),
+          );
       })
-      .catch(() =>
-        toast("Storage unavailable. Changes will last for this session."),
-      )
+      .catch(() => {
+        // A failed read must never overwrite existing history or prune its files.
+        storage.current = false;
+        toast.error(
+          "Storage unavailable. Changes will last for this session.",
+          { id: "storage" },
+        );
+      })
       .finally(() => load(true));
     history.replaceState({ level: 0 }, "");
     const pop = () => nav((v) => v.slice(0, history.state?.level ?? 0));
     window.addEventListener("popstate", pop);
-    return () => window.removeEventListener("popstate", pop);
+    return () => {
+      window.clearTimeout(focusTimer.current);
+      window.removeEventListener("popstate", pop);
+    };
   }, []);
-  useEffect(() => {
-    if (!loaded) return;
+  useLayoutEffect(() => {
+    if (!loaded || !storage.current) return;
     set("duet-v1", db).catch(() =>
       toast.error("Browser storage is full. Changes may not persist.", {
         id: "storage",
@@ -323,6 +405,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
   }, [db.mode, db.accent]);
   const call = views.find((v) => v.name === "call");
   const go: Data["go"] = (name, value, replace = false) => {
+    window.clearTimeout(focusTimer.current);
     if (call && name === "call") {
       toast("Return to the active call using the call timer.");
       return;
@@ -345,64 +428,10 @@ export function Provider({ children }: { children: React.ReactNode }) {
   }
   function jump(key: string) {
     home();
-    setTimeout(() => {
-      const el = document.getElementById(key);
-      if (!el) {
-        toast("Message no longer available");
-        return;
-      }
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
-      el.classList.add("flash");
-      setTimeout(() => el.classList.remove("flash"), 1700);
-    }, 140);
-  }
-  function respond(m: Msg) {
-    clearTimeout(timer.current);
-    type(false);
-    if (
-      !latest.current.autorespond ||
-      latest.current.offline ||
-      ["call", "song"].includes(m.type)
-    )
-      return;
-    timer.current = window.setTimeout(() => {
-      if (!latest.current.autorespond || latest.current.offline) return;
-      type(true);
-      timer.current = window.setTimeout(() => {
-        type(false);
-        if (!latest.current.autorespond || latest.current.offline) return;
-        const text = /love you/i.test(m.text)
-          ? "Love you too 💚"
-          : /^(hey|hi|hello)\b/i.test(m.text)
-            ? "Hi you ☀️"
-            : m.type === "photo"
-              ? "That’s my new favorite photo 🥹"
-              : m.type === "art"
-                ? "I’m keeping this one 💚"
-                : m.type === "audio"
-                  ? "Just listened 🎧"
-                  : m.text.endsWith("?")
-                    ? "Yes! Let’s do it."
-                    : [
-                        "That made me smile 💚",
-                        "Tell me more!",
-                        "I was just thinking about you",
-                        "You know me so well ☺️",
-                        "Can’t wait to see you",
-                      ][count.current++ % 5];
-        patch((d) => ({
-          msgs: [
-            ...d.msgs,
-            { id: id(), own: false, text, at: Date.now(), type: "text" },
-          ],
-        }));
-        if (
-          latest.current.notifications &&
-          document.querySelector(".chat[inert]")
-        )
-          toast(latest.current.name, { description: text });
-      }, 1500);
-    }, 1400);
+    // Chat stays mounted. Let it page in off-screen targets before measuring.
+    document
+      .querySelector(".timeline")
+      ?.dispatchEvent(new CustomEvent("duet-jump", { detail: key }));
   }
   function send(p: Payload) {
     const m: Msg = {
@@ -412,79 +441,102 @@ export function Provider({ children }: { children: React.ReactNode }) {
       text: "",
       at: Date.now(),
       ...p,
-      status: db.offline ? "queued" : "sent",
     };
-    if (m.scheduled) {
-      patch((d) => ({ schedule: [...d.schedule, m] }));
+    if (m.scheduled != null) {
+      if (!Number.isFinite(m.scheduled) || m.scheduled <= m.at) {
+        toast("Choose a future time");
+        return;
+      }
+      patch((d) => ({
+        schedule: [...d.schedule, m],
+        ...(d.draftEdit ? { draftEdit: undefined, savedDraft: undefined } : {}),
+      }));
       toast("Scheduled on this device");
       return;
     }
-    patch((d) => ({ msgs: [...d.msgs, m] }));
-    respond(m);
+    patch((d) => ({
+      msgs: [...d.msgs, { ...m, status: d.offline ? "queued" : "sent" }],
+      pendingReply:
+        d.autorespond && !d.offline
+          ? (pendingFor(m, m.at) ?? d.pendingReply)
+          : d.pendingReply,
+    }));
   }
+
+  const { msgs, offline, schedule, pendingReply, autorespond } = db;
   useEffect(() => {
     if (!loaded) return;
-    const interval = setInterval(() => {
-      const d = latest.current,
-        now = Date.now();
-      if (d.offline) return;
-      const due = d.schedule.filter((m) => m.scheduled! <= now);
-      let changed = due.length > 0;
-      const next = d.msgs.map((m) => {
-        if (!m.own || m.status === "read") return m;
-        const status: Msg["status"] =
-          m.status === "queued"
-            ? "sent"
-            : now - m.at > 1650
-              ? "read"
-              : now - m.at > 650
-                ? "delivered"
-                : "sent";
-        if (status !== m.status) {
-          changed = true;
-          return { ...m, status, at: m.status === "queued" ? now : m.at };
-        }
-        return m;
-      });
-      if (changed)
-        patch({
-          msgs: [
-            ...next,
-            ...due.map((m) => ({
-              ...m,
-              scheduled: undefined,
-              at: now,
-              status: "sent" as const,
-            })),
-          ],
-          schedule: d.schedule.filter((m) => !due.includes(m)),
-        });
-    }, 320);
-    return () => clearInterval(interval);
-  }, [loaded]);
+    let timer: number;
+    function arm() {
+      window.clearTimeout(timer);
+      const now = Date.now();
+      const event = nextEvent(
+        { msgs, offline, schedule, pendingReply, autorespond },
+        now,
+      );
+      setActivity(event.activity);
+      if (event.at === Infinity) return;
+      if (event.at <= now) {
+        setDB((current) => reconcile(current, now));
+        return;
+      }
+      // Distant schedules exceed the signed 32-bit browser timeout.
+      timer = window.setTimeout(arm, Math.min(event.at - now, 2_147_483_647));
+    }
+    arm();
+    document.addEventListener("visibilitychange", arm);
+    window.addEventListener("pageshow", arm);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", arm);
+      window.removeEventListener("pageshow", arm);
+    };
+  }, [loaded, msgs, offline, schedule, pendingReply, autorespond]);
+  const previous = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const last = msgs.at(-1);
+    if (
+      previous.current &&
+      last?.id !== previous.current &&
+      last?.id.startsWith("response-") &&
+      db.notifications &&
+      document.querySelector(".chat[inert]")
+    ) {
+      toast(db.name, { description: summary(last) });
+    }
+    previous.current = last?.id;
+  }, [msgs, db.notifications, db.name]);
   const reset = () => {
-    clearTimeout(timer.current);
-    type(false);
-    selectEdit("");
-    selectReply("");
-    clear().catch(() => {});
+    window.clearTimeout(focusTimer.current);
+    toast.dismiss();
+    setActivity(undefined);
+    clear()
+      .then(() => {
+        toast("Sample conversation restored");
+      })
+      .catch(() =>
+        toast.error(
+          "Could not clear browser storage. Reset applies to this session only.",
+        ),
+      );
+    nextSession((n) => n + 1);
     setDB(initial());
     home();
-    toast("Sample conversation restored");
   };
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || !storage.current) return;
     // Clean up discarded local files between visits.
     const keep = new Set([
       db.avatar,
       ...db.msgs.map((m) => m.src),
       ...db.stickers,
+      ...db.schedule.map((m) => m.src),
     ]);
     keys()
       .then((list) =>
         list.forEach((k) => {
           if (typeof k === "string" && k.startsWith("blob-") && !keep.has(k))
-            void del(k);
+            void del(k).catch(() => {});
         }),
       )
       .catch(() => {});
@@ -497,6 +549,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
     );
   return (
     <Context.Provider
+      key={session}
       value={{
         db,
         patch,
@@ -512,7 +565,8 @@ export function Provider({ children }: { children: React.ReactNode }) {
         selectReply,
         editing,
         selectEdit,
-        typing,
+        typing: activity === "Typing…",
+        recording: activity === "Recording…",
         reset,
         focus,
       }}
