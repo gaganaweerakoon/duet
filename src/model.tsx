@@ -417,14 +417,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
       savedLevel < history.length
     ) {
       history.go(landing - savedLevel);
-    } else if (landing === 1) {
-      if (!history.state?.level) {
-        // Keep the incoming URL stable across a simultaneous reload. Only
-        // drop the chat fragment when Back actually reaches the inbox.
-        history.replaceState({ level: 0 }, "");
-        history.pushState({ level: 1 }, "", "#chat");
-      } else history.replaceState({ level: 1 }, "");
-    } else history.replaceState({ level: 0 }, "");
+    } else history.replaceState({ level: landing }, "");
     const pop = () => {
       if (returning.current) {
         returning.current = false;
@@ -432,12 +425,6 @@ export function Provider({ children }: { children: React.ReactNode }) {
         return;
       }
       const level = history.state?.level ?? 0;
-      if (level === 0 && location.hash === "#chat")
-        history.replaceState(
-          { level: 0 },
-          "",
-          location.pathname + location.search,
-        );
       nav((v) =>
         level === 1 && location.hash === "#chat"
           ? [{ name: "chat" }]

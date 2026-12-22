@@ -126,6 +126,12 @@ function App() {
     </>
   );
 }
+// Reserve the inbox entry before the initial document finishes loading.
+// A reload can race an effect and commit to the wrong history entry.
+if (location.hash === "#chat" && !history.state?.level) {
+  history.replaceState({ level: 0 }, "", location.pathname + location.search);
+  history.pushState({ level: 1 }, "", "#chat");
+}
 createRoot(document.getElementById("root")!).render(
   <InstallProvider>
     <Provider>
