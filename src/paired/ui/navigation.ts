@@ -1,0 +1,95 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+
+export type Route =
+  | "Chats"
+  | "Calls"
+  | "Us"
+  | "Settings"
+  | "Chat"
+  | "Profile"
+  | "Appearance"
+  | "Permissions"
+  | "Storage"
+  | "Unpair"
+  | "Music"
+  | "Partner";
+
+// No codes, names or pairing identifiers in history. Entries made before
+// a reload or a change of partner cannot reopen a previous conversation.
+export function useRoutes(root: Route = "Chats") {
+  const [stack, set] = useState<Route[]>([root]);
+  const [scope] = useState(() => crypto.randomUUID());
+  const openers = useRef<HTMLElement[]>([]);
+  const previous = useRef(stack);
+  const route = stack[stack.length - 1];
+  useLayoutEffect(() => {
+    history.replaceState({ scope, stack: [root] }, "", location.pathname);
+    function back(event: PopStateEvent) {
+      set(event.state?.scope === scope ? event.state.stack : [root]);
+    }
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, [scope, root]);
+  const go = useCallback(
+    (next: Route) => {
+      if (next === route) return;
+      if (next === root) {
+        history.go(1 - stack.length);
+        return;
+      }
+      const tab = ["Us", "Settings", "Calls"].includes(next);
+      const trail = tab ? [root, next] : [...stack, next];
+      openers.current[trail.length - 1] = document.activeElement as HTMLElement;
+      if (tab && stack.length === 2)
+        history.replaceState({ scope, stack: trail }, "");
+      else history.pushState({ scope, stack: trail }, "");
+      set(trail);
+    },
+    [scope, root, route, stack],
+  );
+  const back = useCallback(() => {
+    if (stack.length > 1) history.back();
+  }, [stack.length]);
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !e.repeat &&
+        !document.querySelector("[role=dialog],dialog[open]")
+      )
+        back();
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [back]);
+  useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = stack;
+    if (from === stack) return;
+    const restore =
+      from.length > stack.length ? openers.current[stack.length] : undefined;
+    const frame = requestAnimationFrame(() => {
+      if (document.querySelector("[role=dialog],dialog[open]")) return;
+      const el =
+        restore?.isConnected && !restore.closest("[hidden],[inert]")
+          ? restore
+          : document.querySelector<HTMLElement>(".d-app h1");
+      el?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [stack]);
+  return {
+    route,
+    go,
+    back,
+    screen:
+      route === "Music" || route === "Unpair" ? (stack.at(-2) ?? root) : route,
+  };
+}

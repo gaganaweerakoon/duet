@@ -1,0 +1,62 @@
+// Do not pass full URLs to transport, persist invitations, or accept a code
+// from a query string. Both pasted and clicked links require explicit consent.
+export function extractInvite(input: string) {
+  let value = input.trim();
+  if (/^https?:/i.test(value)) {
+    try {
+      const url = new URL(value);
+      if (
+        url.origin !== location.origin ||
+        url.username ||
+        url.password ||
+        url.pathname !== location.pathname ||
+        url.search ||
+        !url.hash.startsWith("#invite=")
+      )
+        return "";
+      value = decodeURIComponent(url.hash.slice(8));
+    } catch {
+      return "";
+    }
+  }
+  return /^[a-zA-Z0-9._~-]{8,512}$/.test(value) ? value : "";
+}
+
+export function takeInvite() {
+  if (!location.hash && !location.search) return;
+  const url = location.href;
+  const incoming =
+    location.hash.startsWith("#invite=") ||
+    new URLSearchParams(location.search).has("invite");
+  history.replaceState(null, "", location.pathname);
+  if (incoming) return extractInvite(url);
+}
+
+export function explain(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (
+    /expired|used|claimed|invalid invite|not found|cancelled|canceled|410|409/i.test(
+      message,
+    )
+  )
+    return "This invitation has expired, was canceled or was already used. Ask for a new one.";
+  if (/rate|too many|429/i.test(message))
+    return "Too many attempts. Wait a minute and try again.";
+  if (/storage|quota|indexeddb/i.test(message))
+    return "Couldn’t save on this device. Check browser storage and try again.";
+  if (/secure|https|crypto/i.test(message))
+    return "Open Duet over HTTPS in a supported browser.";
+  if (/name/i.test(message)) return "Check your name and try again.";
+  if (/revok|unpaired|ended/i.test(message))
+    return "This pairing has ended. Create a new invitation to start again.";
+  if (/code|invite format/i.test(message))
+    return "Check the invitation and paste the entire code.";
+  return "Can’t reach Duet. Check your connection and try again.";
+}
+
+export function cleanName(input: string) {
+  return input
+    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "")
+    .trim()
+    .slice(0, 40);
+}
