@@ -249,7 +249,7 @@ async function handle(req, db, now) {
     await q(
       `INSERT OR IGNORE INTO d3_event(pair_id,seq,id,side,at,ttl,expires,body)
  SELECT id,seq+1,?,?,?,?,?,? FROM d3_pair WHERE id=? AND member IS NOT NULL
- AND (creator=? OR member=?) AND (SELECT count(*) FROM d3_event WHERE pair_id=? AND expires>?) < 10000`,
+ AND (creator=? OR member=?) AND event_count<10000 AND event_bytes+?<=16777216`,
       event,
       side,
       now,
@@ -259,8 +259,7 @@ async function handle(req, db, now) {
       id,
       key,
       key,
-      id,
-      now,
+      box.length,
     ).run();
     const row = await q(
       "SELECT seq,at,side,ttl,body FROM d3_event WHERE pair_id=? AND id=?",

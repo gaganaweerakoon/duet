@@ -18,6 +18,28 @@ export function database(path = ":memory:") {
   sql.exec(
     readFileSync(new URL("../drizzle/0001_relay.sql", import.meta.url), "utf8"),
   );
+  sql.exec("BEGIN IMMEDIATE");
+  try {
+    if (
+      !sql
+        .prepare(
+          "SELECT 1 FROM pragma_table_info('d3_pair') WHERE name='event_count'",
+        )
+        .get()
+    ) {
+      sql.exec(
+        readFileSync(
+          new URL("../drizzle/0002_event_budget.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+    }
+    sql.exec("COMMIT");
+  } catch (error) {
+    sql.exec("ROLLBACK");
+    sql.close();
+    throw error;
+  }
   return {
     sql,
     prepare(text) {
