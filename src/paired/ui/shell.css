@@ -622,3 +622,94 @@
 .d-body:not([data-screen="Chats"], [data-screen="Calls"]) .d-row .d-grow {
   overflow: hidden;
 }
+.d-app {
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+.d-app .d-quiet {
+  text-wrap: balance;
+}
+.d-header .d-face {
+  margin-right: 3px;
+}
+.d-us-partner {
+  min-width: 0;
+  margin-left: auto;
+}
+.d-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  color: var(--muted-foreground);
+  margin-inline-end: 5px;
+}
+.d-face .d-avatar {
+  flex: none;
+}
+
+.d-body[data-screen="Us"] {
+  padding-inline: 12px;
+}
+.d-body[data-screen="Us"] .d-moods {
+  padding-inline: 6px;
+}
+.d-moods .d-face {
+  max-width: 100%;
+}
+.d-moods button,
+.d-header > button {
+  overflow-wrap: anywhere;
+}
+.d-header > button:not(.d-icon) {
+  font-size: 0.9rem;
+  min-height: 44px;
+  padding-inline: 6px;
+  max-width: 58%;
+}
+.d-form button[type="submit"]:disabled {
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+.d-welcome h1:focus {
+  outline: none;
+}
+.d-code {
+  padding: 14px;
+  font-size: 0.96rem;
+  line-height: 1.4;
+}
+.d-sheet[data-slot="sheet-content"] {
+  bottom: calc(100% - var(--app-height) - var(--app-offset, 0px) + var(--top));
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .d-welcome {
+    padding: 8px max(24px, 5%) 12px;
+  }
+  .d-stage {
+    width: min(100%, 640px);
+  }
+  .d-stage > p {
+    max-width: 50ch;
+  }
+  .d-brandbar {
+    width: min(100%, 640px);
+  }
+  .d-brandbar .d-brand {
+    width: 80px;
+  }
+  .d-form:not(.d-profile) {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .d-form:not(.d-profile) > :is(label, input) {
+    grid-column: 1/-1;
+  }
+  .d-form:not(.d-profile) [data-slot="input"] + button {
+    margin-top: 0;
+  }
+  .d-stage .d-hint {
+    max-width: 52ch;
+  }
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Heart, MessageCircle, Phone, Settings } from "lucide-react";
 import { Toaster } from "sonner";
 import { Button } from "../components/ui/button";
@@ -98,17 +98,26 @@ function Paired({
   const { route, screen, go, back } = useRoutes();
   const [error, warn] = useState("");
   const [working, setWorking] = useState(false);
+  const keep = useRef<HTMLButtonElement>(null);
+  const [visible, show] = useState(!document.hidden);
+  useEffect(() => {
+    const view = () => show(!document.hidden);
+    document.addEventListener("visibilitychange", view);
+    return () => document.removeEventListener("visibilitychange", view);
+  }, []);
   const chat = screen === "Chat";
   const contact = chat || screen === "Calls";
   const partner = person(pair, false),
     me = person(pair, true);
   const tab = tabs.some(([title]) => title === screen);
   const presence = !pair.connected
-    ? "Connection lost"
+    ? navigator.onLine
+      ? "Reconnecting…"
+      : "You’re offline"
     : pair.online
       ? "Online"
       : "Offline";
-  const active = route === "Chat";
+  const active = route === "Chat" && visible;
 
   async function unpair() {
     if (working || pair.busy) return;
@@ -133,6 +142,10 @@ function Paired({
         side="bottom"
         className="drawer d-sheet"
         showCloseButton={false}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          keep.current?.focus();
+        }}
         onInteractOutside={(event) => {
           if (working) event.preventDefault();
         }}
@@ -145,7 +158,7 @@ function Paired({
         </SheetDescription>
         {!pair.connected && (
           <p>
-            You’re offline. Access continues until the server confirms the
+            Access continues until you reconnect and the server confirms the
             request.
           </p>
         )}
@@ -159,7 +172,7 @@ function Paired({
         >
           End pairing for both
         </Button>
-        <Button variant="outline" disabled={working} onClick={back}>
+        <Button ref={keep} variant="outline" disabled={working} onClick={back}>
           Keep pairing
         </Button>
       </SheetContent>
@@ -215,8 +228,15 @@ function Paired({
       </header>
       {!pair.connected && !chat && (
         <div className="d-offline" role="status">
-          Offline · Waiting to reconnect
+          {navigator.onLine
+            ? "Waiting to reconnect"
+            : "You’re offline · Waiting to reconnect"}
         </div>
+      )}
+      {pair.connected && pair.error && (
+        <p className="d-offline" role="alert">
+          {explain(pair.error)}
+        </p>
       )}
       {Music && (
         <Music
@@ -262,7 +282,10 @@ function Paired({
                 <Avatar user={me} />
                 <Mood pair={pair} own />
               </span>
-              <span className="d-face">
+              <span className="d-face d-us-partner">
+                <span className="d-name" dir="auto">
+                  {partner.name}
+                </span>
                 <Avatar user={partner} />
                 {mood}
               </span>
@@ -281,6 +304,7 @@ function Paired({
           {tabs.map(([title, Icon]) => (
             <button
               key={title}
+              data-return={title}
               aria-current={screen === title ? "page" : undefined}
               onClick={() => go(title)}
             >

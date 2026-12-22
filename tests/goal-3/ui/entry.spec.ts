@@ -46,3 +46,40 @@ test("an incoming invitation requires confirmation and leaves no URL or history 
   await page.getByRole("button", { name: "Cancel" }).tap();
   expect(joins).toEqual([]);
 });
+
+test("invalid links, offline launch, Back and a compact keyboard viewport", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#invite=invalid");
+  await expect(page.getByText(/Invalid link/)).toBeVisible();
+  await page.goBack();
+  await expect(
+    page.getByRole("button", { name: "Create invitation" }),
+  ).toBeVisible();
+  await page.getByLabel("Your name").fill("🌈 Sunny");
+  await page.getByRole("button", { name: "Join with an invitation" }).tap();
+  await page.setViewportSize({ width: 320, height: 306 });
+  const code = page.getByLabel("Invitation", { exact: true });
+  await code.fill("https://invalid.example/#invite=not-a-code");
+  await page.context().setOffline(true);
+  await expect(
+    page.getByRole("button", { name: "Review invitation" }),
+  ).toBeDisabled();
+  await expect(page.getByText(/offline/)).toBeVisible();
+  await page.context().setOffline(false);
+  await page.setViewportSize({ width: 720, height: 320 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "125%";
+  });
+  expect(
+    await page
+      .locator(".d-welcome")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Your name")).toHaveValue("🌈 Sunny");
+  await expect(code).toHaveCount(0);
+  await expect(page.locator(".d-stage")).toHaveCSS("animation-name", "none");
+});

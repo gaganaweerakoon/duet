@@ -82,6 +82,12 @@ test("two devices verify, read a real message, resume after reload and revoke", 
     await expect(b.getByLabel("1 unread")).toBeVisible();
     await tap(b, "Chat with River");
     await expect(b.getByRole("log")).toContainText("Shall we go?");
+    // A visit alone must not clear the badge. The chat owner emits a receipt
+    // only after the row has been visible in a focused foreground timeline.
+    await b.bringToFront();
+    await expect(
+      a.getByRole("log").getByText("Read", { exact: true }),
+    ).toBeVisible({ timeout: 15000 });
     await message(b, "On my way");
     await expect(a.getByRole("log")).toContainText("On my way", {
       timeout: 15000,
@@ -150,6 +156,151 @@ test("profile reaches the partner while appearance stays on the device", async (
     await a.goBack();
     await tap(a, /Storage/);
     await expect(a.getByText(/MB used/)).toBeVisible();
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+
+test("compact chat handles large text, rotation, Back, sheets and music navigation", async ({
+  browser,
+  baseURL,
+}) => {
+  const { a, b } = await start(browser, baseURL);
+  try {
+    await a.emulateMedia({ reducedMotion: "reduce" });
+    await a.evaluate(() => (document.documentElement.style.fontSize = "125%"));
+    await tap(a, "Chat with Robin");
+    await a.setViewportSize({ width: 320, height: 320 });
+    const input = a.getByRole("textbox", { name: "Message", exact: true });
+    await input.fill("Keep this draft");
+    await expect(input).toBeInViewport();
+    await expect(button(a, "Send")).toBeInViewport({ ratio: 0.95 });
+    await a.setViewportSize({ width: 740, height: 320 });
+    await expect(input).toHaveValue("Keep this draft");
+    await a.goBack();
+    await expect(button(a, "Chat with Robin")).toBeFocused();
+    await tap(a, "Settings");
+    await tap(a, /Appearance/);
+    await a.goBack();
+    await expect(button(a, /Appearance/)).toBeFocused();
+    await tap(a, "End pairing");
+    await expect(button(a, "Keep pairing")).toBeFocused();
+    await a.keyboard.press("Escape");
+    await expect(a.getByRole("dialog")).toHaveCount(0);
+    await expect(button(a, "End pairing")).toBeFocused();
+    await a.setViewportSize({ width: 320, height: 640 });
+    if (existsSync("src/paired/Music.tsx")) {
+      const youtube: string[] = [];
+      a.on("request", (r) => {
+        if (/(youtube|ytimg)/i.test(new URL(r.url()).hostname))
+          youtube.push(r.method());
+      });
+      await tap(a, "Us");
+      await tap(a, /Listen together/i);
+      await expect(
+        a.getByRole("dialog", { name: /Listen together/i }),
+      ).toBeVisible();
+      await a.goBack();
+      await expect(a.getByRole("dialog")).toHaveCount(0);
+      expect(youtube).toEqual([]);
+    }
+    await tap(a, "Chats");
+    await tap(a, "Chat with Robin");
+    await expect(input).toHaveValue("Keep this draft");
+    await expect(input).toHaveCount(1);
+    expect(
+      await a
+        .locator(".d-header")
+        .evaluate((e) => e.scrollWidth <= e.clientWidth),
+    ).toBe(true);
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+
+test("offline unpair is pending until reconnect, and re-pairing starts clean", async ({
+  browser,
+  baseURL,
+}) => {
+  const { a, b } = await start(browser, baseURL);
+  try {
+    await tap(a, "Chat with Robin");
+    await message(a, "Old conversation");
+    await expect(button(b, "Chat with River")).toContainText(
+      "Old conversation",
+      { timeout: 16000 },
+    );
+    await a.goBack();
+    await tap(a, "Settings");
+    await a.context().setOffline(true);
+    await tap(a, "End pairing");
+    await tap(a, "End pairing for both");
+    await expect(a.getByText("Waiting to disconnect")).toBeVisible();
+    await expect(button(a, "Create invitation")).toHaveCount(0);
+    await expect(button(b, "Chat with River")).toBeVisible();
+    await a.context().setOffline(false);
+    for (const p of [a, b])
+      await expect(p.getByLabel("Your name")).toBeVisible({ timeout: 21000 });
+    await b.getByLabel("Your name").fill("Summer");
+    await tap(b, "Create invitation");
+    await a.getByLabel("Your name").fill("Spring");
+    await tap(a, "Join with an invitation");
+    await a
+      .getByLabel("Invitation", { exact: true })
+      .fill(await b.getByLabel("Invitation code").inputValue());
+    await tap(a, "Review invitation");
+    await tap(a, "Confirm and join");
+    for (const p of [a, b]) {
+      await tap(p, "The codes match");
+      await expect(p.getByText("Start your conversation")).toBeVisible();
+      await tap(p, /Chat with/);
+      await expect(p.getByRole("log")).not.toContainText("Old conversation");
+    }
+    await message(a, "A fresh start");
+    await expect(b.getByRole("log")).toContainText("A fresh start", {
+      timeout: 15000,
+    });
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+
+test("cancel invalidates the code, clipboard denial allows manual select and paste needs approval", async ({
+  browser,
+  baseURL,
+}) => {
+  const a = await launch(browser, baseURL),
+    b = await launch(browser, baseURL);
+  try {
+    await a.goto("/");
+    await a.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", { value: undefined }),
+    );
+    await a.getByLabel("Your name").fill("Taylor");
+    await tap(a, "Create invitation");
+    const invite = a.getByLabel("Invitation code");
+    const code = await invite.inputValue();
+    await tap(a, "Copy invitation");
+    await expect(a.getByText(/copy it manually/)).toBeVisible();
+    expect(
+      await invite.evaluate(
+        (e: HTMLTextAreaElement) => e.selectionEnd - e.selectionStart,
+      ),
+    ).toEqual(code.length);
+    await tap(a, "Cancel invitation");
+    await expect(button(a, "Create invitation")).toBeVisible();
+    await b.goto("/");
+    await b.getByLabel("Your name").fill("Em");
+    await tap(b, "Join with an invitation");
+    const field = b.getByLabel("Invitation", { exact: true });
+    await field.fill("https://invalid.example/#invite=" + code);
+    await tap(b, "Review invitation");
+    await expect(b.getByRole("alert")).toContainText("Paste a complete code");
+    await field.fill(baseURL + "/#invite=" + code);
+    await tap(b, "Review invitation");
+    await tap(b, "Confirm and join");
+    await expect(b.getByRole("alert")).toContainText(/expired|already used/);
+    await expect(button(b, "The codes match")).toHaveCount(0);
   } finally {
     await Promise.all([a.close(), b.close()]);
   }
