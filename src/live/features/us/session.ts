@@ -170,6 +170,11 @@ export class Session {
       return;
     }
     if (this.proposal && this.proposal.until < now) {
+      // Never apply a late, previously approved overwrite to new edits.
+      if (this.proposal.state === "accepted") {
+        this.fail();
+        return;
+      }
       this.cancelRestore("Restore timed out. Ask again.");
     }
     if (this.preview && this.previewUntil < now) {
@@ -320,7 +325,7 @@ export class Session {
         }
         break;
       case "offer":
-        if (!token(m.key)) return;
+        if (!token(m.key) || m.key === this.proposal?.key) return;
         if (
           this.proposal ||
           this.pending ||
@@ -359,7 +364,12 @@ export class Session {
     this.sizes[op.side] += size;
     this.clock = Math.max(op.time, this.clock);
     this.log.push(op);
-    this.log.sort((x, y) => x.time - y.time || (x.side < y.side ? -1 : 1));
+    // A causal successor always has a greater Lamport time. At a tie
+    // both endpoints apply the offerer's action first, then the answerer's.
+    this.log.sort(
+      (x, y) =>
+        x.time - y.time || (x.side === y.side ? 0 : x.side < y.side ? -1 : 1),
+    );
     const before = this.data;
     this.data = materialize(this.log);
     if (
@@ -377,7 +387,17 @@ export class Session {
     this.change();
   }
   act(action: Action) {
-    if (this.busy || !validAction(action))
+    // Leave one queue slot for a pause on exit during a rapid burst.
+    const stopping =
+      action.kind === "music" &&
+      !action.value.playing &&
+      this.data.music.playing;
+    if (
+      (!stopping && this.busy) ||
+      !this.ready ||
+      this.pending >= 17 ||
+      !validAction(action)
+    )
       return this.report("Cannot share this change right now.");
     const seq = this.sent + 1,
       time = this.clock + 1;
@@ -399,7 +419,7 @@ export class Session {
     return true;
   }
   sketch(board: string, ink: Ink | null) {
-    if (!this.pending)
+    if (!this.pending && !this.proposal)
       this.send({ kind: "preview", board, after: this.sent, ink });
   }
   pulse(position: number) {
@@ -427,6 +447,7 @@ export class Session {
   }
   forget() {
     try {
+      if (this.proposal?.state === "offering") this.cancelRestore();
       localStorage.removeItem(storageKey);
       this.report("Local snapshot cleared.");
     } catch {
@@ -463,6 +484,7 @@ export class Session {
     if (!this.send({ kind: "accept", key: p.key }))
       return this.report("Could not accept. Try again.");
     p.state = "accepted";
+    p.until = performance.now() + 30000;
     this.change();
   }
   cancelRestore(reason = "Restore canceled.") {

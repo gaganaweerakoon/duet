@@ -84,6 +84,7 @@ export function ink(v: unknown): v is Ink {
 export function validSnapshot(v: unknown): v is Snapshot {
   return (
     object(v) &&
+    Object.keys(v).length === 6 &&
     v.v === 1 &&
     mood(v.mine) &&
     mood(v.theirs) &&
@@ -93,12 +94,21 @@ export function validSnapshot(v: unknown): v is Snapshot {
         items.length <= 1024 &&
         items.every(
           (item) =>
-            object(item) && text(item.text) && typeof item.done === "boolean",
+            object(item) &&
+            Object.keys(item).length === 2 &&
+            text(item.text) &&
+            typeof item.done === "boolean",
         ),
     ) &&
     Array.isArray(v.drawing) &&
     v.drawing.length <= 1024 &&
-    v.drawing.every((d) => object(d) && typeof d.mine === "boolean" && ink(d))
+    v.drawing.every(
+      (d) =>
+        object(d) &&
+        Object.keys(d).length === 4 &&
+        typeof d.mine === "boolean" &&
+        ink(d),
+    )
   );
 }
 export function seconds(v: unknown): v is number {
@@ -135,7 +145,11 @@ export function validAction(a: unknown): a is Action {
         seconds(a.value.seconds)
       );
     case "restore":
-      return token(a.key) && validSnapshot(a.data);
+      return (
+        token(a.key) &&
+        validSnapshot(a.data) &&
+        bytes(JSON.stringify(a.data)) <= snapshotLimit
+      );
     default:
       return false;
   }

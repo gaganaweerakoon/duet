@@ -18,10 +18,23 @@ export function Listening({ session: s }: { session: Session }) {
   const [duration, setDuration] = useState(0);
   const [elapsed, setElapsed] = useState(s.position);
   const [starting, setStarting] = useState(false);
+  const [seeking, setSeeking] = useState<number>();
+  const seekTimer = useRef(0);
+  function seek(seconds: number) {
+    setSeeking(seconds);
+    clearTimeout(seekTimer.current);
+    // Transmit a deliberate seek, not every pixel of a drag.
+    seekTimer.current = window.setTimeout(() => {
+      if (s.data.music.id === music.id) publish(music.playing, seconds);
+      setSeeking(undefined);
+    }, 100);
+  }
   function publish(playing: boolean, seconds: number, id = s.data.music.track) {
     return s.act({ kind: "music", value: { playing, seconds, track: id } });
   }
   function failed() {
+    if (s.ready && s.data.music.playing && s.data.music.side === s.side)
+      publish(false, 0);
     joined.current = false;
     setActive(false);
     setStarting(false);
@@ -82,6 +95,7 @@ export function Listening({ session: s }: { session: Session }) {
     }, 500);
     return () => {
       clearInterval(interval);
+      clearTimeout(seekTimer.current);
       ticket.current++;
       const state = s.data.music;
       if (s.ready && state.playing && state.side === s.side)
@@ -96,6 +110,8 @@ export function Listening({ session: s }: { session: Session }) {
   useLayoutEffect(() => {
     const el = audio.current!;
     ticket.current++;
+    clearTimeout(seekTimer.current);
+    setSeeking(undefined);
     setStarting(false);
     if (el.getAttribute("src") !== track.src) {
       el.src = track.src;
@@ -132,7 +148,21 @@ export function Listening({ session: s }: { session: Session }) {
         onTimeUpdate={(e) => {
           if (!e.currentTarget.paused) setElapsed(e.currentTarget.currentTime);
         }}
-        onPause={() => setActive(false)}
+        onPause={(e) => {
+          const el = e.currentTarget;
+          if (!el.paused) return;
+          setActive(false);
+          // Externally interrupted playback must not keep driving the peer.
+          const state = s.data.music;
+          if (
+            !el.ended &&
+            joined.current &&
+            s.ready &&
+            state.playing &&
+            state.side === s.side
+          )
+            publish(false, el.currentTime);
+        }}
         onEnded={() => {
           setActive(false);
           if (s.data.music.side === s.side && s.data.music.playing)
@@ -162,18 +192,22 @@ export function Listening({ session: s }: { session: Session }) {
         <input
           type="range"
           aria-label="Song position"
-          className="w-full h-12 accent-primary"
+          className="us-seek w-full h-12 accent-primary"
+          style={{
+            backgroundSize:
+              (duration
+                ? Math.min(1, (seeking ?? elapsed) / duration) * 100
+                : 0) + "% 4px, 100% 4px",
+          }}
           min={0}
           max={duration || 1}
           step="0.1"
-          disabled={!duration}
-          value={Math.min(duration, elapsed)}
-          onChange={(e) =>
-            publish(music.playing, Math.min(duration, Number(e.target.value)))
-          }
+          disabled={!duration || (music.playing && !active)}
+          value={Math.min(duration, seeking ?? elapsed)}
+          onChange={(e) => seek(Math.min(duration, Number(e.target.value)))}
         />
         <div className="flex justify-between caption">
-          <span>{clock(elapsed)}</span>
+          <span>{clock(seeking ?? elapsed)}</span>
           <span>{clock(duration)}</span>
         </div>
       </div>

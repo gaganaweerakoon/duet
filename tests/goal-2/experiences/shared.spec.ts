@@ -175,3 +175,40 @@ test("unextended peer keeps text usable", async ({
     await b.close();
   }
 });
+
+test("a stalled queue is explicit and recovers in order on retry", async ({
+  page: a,
+  browser,
+  baseURL,
+}) => {
+  const b = await browser.newPage({ baseURL, hasTouch: true });
+  try {
+    await pair(a, b);
+    for (const p of [a, b]) await tap(p, /Love notes/);
+    await a.evaluate(() => (window.suppress = true));
+    for (const text of ["First", "Second"]) {
+      await a.getByLabel("New note").fill(text);
+      await tap(a, "Add note");
+    }
+    await expect(a.getByRole("article")).toHaveCount(2);
+    await expect(
+      sheet(a).getByText("2 pending · No confirmation yet"),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(b.getByText("No notes yet")).toBeVisible();
+    await a.evaluate(() => (window.suppress = false));
+    await tap(a, "Retry activities");
+    await synced(a);
+    await expect(b.getByRole("article")).toHaveText(["Second", "First"]);
+    await b.evaluate(() => window.activity.close());
+    await expect(sheet(a).getByText(/Activities disconnected/)).toBeVisible();
+    await tap(a, "Close activities");
+    await tap(b, "Close activities");
+    await a
+      .getByLabel("Live message", { exact: true })
+      .fill("Base channel remains open");
+    await tap(a, "Send live message");
+    await expect(b.getByRole("log")).toContainText("Base channel remains open");
+  } finally {
+    await b.close();
+  }
+});

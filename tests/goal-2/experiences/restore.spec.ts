@@ -147,6 +147,9 @@ test("invalid frames and unavailable local storage fail without breaking the ses
   const b = await browser.newPage({ baseURL, hasTouch: true });
   try {
     await pair(a, b);
+    await tap(a, "Kiss");
+    await tap(a, "Send Kiss");
+    await synced(a);
     await tap(a, "Saved snapshot");
     await a.evaluate((key) => localStorage.setItem(key, "invalid"), key);
     await tap(a, "Offer saved snapshot");
@@ -158,11 +161,11 @@ test("invalid frames and unavailable local storage fail without breaking the ses
       const send = RTCDataChannel.prototype.send.bind(window.activity);
       const base = {
         ...JSON.parse(
-          window.usFrames.find((f) => JSON.parse(f).kind === "welcome") || "{}",
+          window.usFrames.find((f) => JSON.parse(f).kind === "op")!,
         ),
         kind: "op",
-        seq: 1,
-        time: 1,
+        seq: 2,
+        time: 2,
       };
       send("{");
       send("!".repeat(50000));
@@ -201,6 +204,38 @@ test("invalid frames and unavailable local storage fail without breaking the ses
     await expect(sheet(b).getByText("Partner · Hug")).toBeVisible();
     await expect(sheet(b).getByText("No mood yet")).toBeVisible();
     await expect(button(b, /Draw together/)).toContainText("0 strokes");
+  } finally {
+    await b.close();
+  }
+});
+
+test("canceling the offer and clearing a copy revoke consent", async ({
+  page: a,
+  browser,
+  baseURL,
+}) => {
+  const b = await browser.newPage({ baseURL, hasTouch: true });
+  try {
+    await pair(a, b);
+    await tap(a, "Saved snapshot");
+    await tap(a, "Save on this device");
+    await tap(a, "Offer saved snapshot");
+    await expect(button(b, "Accept restore")).toBeVisible();
+    await tap(a, "Cancel restore");
+    await expect(button(b, "Accept restore")).toHaveCount(0);
+    await tap(a, "Offer saved snapshot");
+    await expect(button(b, "Accept restore")).toBeVisible();
+    await tap(a, "Clear local snapshot");
+    await expect(button(b, "Accept restore")).toHaveCount(0);
+    await tap(a, "Offer saved snapshot");
+    await expect(
+      a.getByText("No saved snapshot on this device."),
+    ).toBeVisible();
+    expect(
+      await a.evaluate(() =>
+        window.usFrames.some((f) => JSON.parse(f).action?.kind === "restore"),
+      ),
+    ).toBe(false);
   } finally {
     await b.close();
   }

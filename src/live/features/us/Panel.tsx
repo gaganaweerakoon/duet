@@ -75,10 +75,11 @@ function Activities({ session: s }: { session: Session }) {
     window.addEventListener("popstate", dismiss);
     return () => {
       window.removeEventListener("popstate", dismiss);
+      if (s.proposal?.state === "offering") s.cancelRestore();
       if (history.state?.usSheet === marker) history.back();
       entry.current?.focus({ preventScroll: true });
     };
-  }, [open]);
+  }, [open, s]);
   useEffect(() => {
     if (open) title.current?.focus({ preventScroll: true });
   }, [open, tab]);

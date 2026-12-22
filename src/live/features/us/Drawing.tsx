@@ -151,10 +151,13 @@ export function Drawing({ session: s }: { session: Session }) {
       </div>
       <div className="flex items-center gap-2">
         <label className="flex items-center min-w-0 grow gap-2 text-sm">
-          Brush
+          <span className="shrink-0">Brush</span>
           <input
             aria-label="Brush width"
-            className="w-full min-w-0 accent-primary h-12"
+            className="us-seek w-full min-w-0 accent-primary h-12"
+            style={{
+              backgroundSize: ((width - 2) / 18) * 100 + "% 4px, 100% 4px",
+            }}
             type="range"
             min="2"
             max="20"
