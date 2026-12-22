@@ -7,12 +7,20 @@ A mobile web prototype for one private conversation. The initial thread uses a s
 Use current Chrome on HTTPS on both phones. For a quick desktop test, use two browser profiles at the same localhost preview. Use test data and a trusted Wi-Fi network that allows direct connections between clients.
 
 1. On both devices open **Chats → Live chat**. Keep the pages open.
-2. On A tap **Create invite**. Copy the entire code and share it privately with B.
-3. On B choose **Join with code**, paste the invitation and tap **Create answer**. Send the new code privately back to A.
-4. On A paste the answer into **Answer code** and tap **Connect**. Both headers should read **Connected · Direct**.
-5. Send text in both directions. **Delivered** means the partner's session acknowledged the message. Start a voice or video call from inside Live chat. The caller is prompted for access before ringing. The partner must answer before the caller publishes tracks. End the call to release both devices.
+2. On phone A tap **Create quick invite** and send the code privately to phone B. It expires after 150 seconds.
+3. On B tap **Join quick invite**, paste the code and tap **Join**. Wait until both screens say **Connected · Direct**.
+4. Send a message each way. **Delivered** requires a peer acknowledgment. **Read** requires the conversation to be visible and focused with the message in view. Try replies, edits, reactions, pinned messages, search and scheduling. Send `/hug` or `/kiss` alone to play an effect. Gestures stay outside history.
+5. Tap **Files** to offer a test photo, sticker, audio, video or document up to 16 MiB. The recipient has to accept it. **Original** preserves bytes and metadata. **High** makes a smaller, lossy copy of eligible photos.
+6. Start a voice or video call and answer on B. Check that text held to the camera reads normally on the other phone. Try a file transfer during the call. End it and check that the camera and mic indicators turn off. Video quality depends on the devices and connection.
+7. In **Live activities**, share moods, notes, plans, a drawing and playback of the bundled tracks. The main **Us** tab is the separate demo.
 
-This is a direct WebRTC session. There is no signaling service, STUN or TURN relay. Connection codes contain network information. Never post them in a public repository. Choose a new invite if pairing times out. Firewalls, managed browsers, isolated Wi-Fi, browser permissions and background suspension can prevent communication. There is no account verification, persistent live history, background delivery or push. WebRTC protects traffic in transit. Duet has no verified partner identity or independent end-to-end security audit. Treat the other endpoint as able to record anything it receives. Leaving Live chat or reloading ends the session.
+If quick pairing is unavailable, use **Manual pairing**. A chooses **Create invite**. B uses **Join with code**, pastes the invite and taps **Create answer**. A pastes that answer in **Answer code** and taps **Connect**. Both codes contain network details. Share them only with the intended partner.
+
+### Session and privacy limits
+
+Direct WebRTC protects traffic in transit. The pairing service processes connection details. Messages, activities, files and calls travel directly between peers. There is no STUN or TURN service. Isolated Wi-Fi, firewalls and background suspension can prevent communication. There is no account verification, independent security audit, background delivery or native push. Use test content only.
+
+Leaving or refreshing ends the connection. Live history is temporary by default. To test recovery, enable **Local history → Save this session locally** on both devices before disconnecting, pair again and confirm the saved conversation on both sides. Local data in IndexedDB lacks app-level encryption. Scheduling and retry need an active or resumed session. Check the recipient before resuming.
 
 ## Trying the local demo on Android
 
@@ -44,7 +52,7 @@ To start again, choose **Chats → Settings → Reset prototype** and confirm. T
 
 ## Development
 
-Use Node.js 22.12+ and npm. From the folder containing package.json run the following commands.
+Use Node.js 24 and npm. From the folder containing package.json run the following commands.
 
 ```sh
 npm ci
@@ -59,6 +67,12 @@ npm run preview -- --host 127.0.0.1 --port 3000
 ```
 
 Set CODEX_PREVIEW_HOST to the assigned preview hostname when serving through a Cloud preview. The default build has no externally hosted scripts or fonts. The local browser demo requires no API keys.
+
+### Hosting quick invites
+
+`npm start` builds the app and serves both assets and in-memory pairing on loopback. Development and preview also include the pairing middleware. Keep both devices on the same service. For trusted local HTTPS see [the network setup](docs/handoff/goal-2/connection.md).
+
+The private Sites variant uses a Worker and a D1 binding named `DB`. In a configured Sites checkout, omit the static entry from the hosting manifest, run `npm run build -- --outDir dist-client`, then `node server/build-site.mjs` with a clean output directory. The Worker packages the client, manifest and migration. It stores encrypted offer and answer payloads with hashed lookup tokens. The service can see the setup data during exchange. Successful retrieval or cancellation removes the room. Expired rooms become inaccessible and are purged on the next creation. The database is separate from chat history. A plain static deployment supports manual pairing.
 
 ## Mobile interaction checks
 

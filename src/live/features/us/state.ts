@@ -3,7 +3,6 @@ import { tracks } from "../../../experiences/tracks";
 
 export type Side = "a" | "b";
 export type Collection = "notes" | "plans";
-export const gifts = ["Thinking of you", "Hug", "Kiss"] as const;
 export const inks = [
   "#006849",
   "#102F29",
@@ -30,7 +29,6 @@ export type Snapshot = {
 };
 export type Action =
   | { kind: "mood"; value: string }
-  | { kind: "gift"; value: (typeof gifts)[number] }
   | { kind: "add"; list: Collection; text: string }
   | { kind: "edit"; list: Collection; target: string; text: string }
   | { kind: "remove"; list: Collection; target: string }
@@ -120,8 +118,6 @@ export function validAction(a: unknown): a is Action {
   switch (a.kind) {
     case "mood":
       return mood(a.value);
-    case "gift":
-      return gifts.some((g) => g === a.value);
     case "add":
       return list && text(a.text);
     case "edit":
@@ -167,7 +163,6 @@ export function materialize(log: Operation[]) {
   };
   const lines = new Map<string, Line>();
   let board = "";
-  let lastGift: { side: Side; value: string; id: string } | undefined;
   let music = {
     track: songs[0],
     seconds: 0,
@@ -180,9 +175,6 @@ export function materialize(log: Operation[]) {
     switch (a.kind) {
       case "mood":
         mood[side] = a.value;
-        break;
-      case "gift":
-        lastGift = { side, value: a.value, id };
         break;
       case "add":
         items[a.list].set(id, { id, text: a.text, done: false });
@@ -248,7 +240,6 @@ export function materialize(log: Operation[]) {
   return {
     mood,
     board,
-    lastGift,
     music,
     notes: [...items.notes.values()],
     plans: [...items.plans.values()],

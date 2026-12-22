@@ -40,9 +40,20 @@ export function useGestures(active: boolean, pc?: RTCPeerConnection) {
     set((old) => (old.length < 4 ? [...old, item] : old));
   };
   useEffect(() => {
-    const update = () => show(!document.hidden);
+    const update = () =>
+      show(!document.hidden && !document.querySelector('[role="dialog"]'));
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["role"],
+    });
+    update();
     document.addEventListener("visibilitychange", update);
-    return () => document.removeEventListener("visibilitychange", update);
+    return () => {
+      document.removeEventListener("visibilitychange", update);
+      observer.disconnect();
+    };
   }, []);
   useEffect(() => {
     if (!pc) return;

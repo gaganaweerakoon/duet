@@ -14,7 +14,6 @@ import {
 
 async function restart(p: Page) {
   await p.reload();
-  await tap(p, "Menu");
   await tap(p, "Live chat");
 }
 const key = "duet-live-us-snapshot-v1";
@@ -31,8 +30,6 @@ test("device-only save, unrelated session isolation and explicit two-person rest
     await tap(a, /Happy/);
     await tap(b, /My mood/);
     await tap(b, /Sleepy/);
-    await tap(a, "Hug");
-    await tap(a, "Send Hug");
     await tap(a, /Love notes/);
     await a.getByLabel("New note").fill("Watercolour on Sunday");
     await tap(a, "Add note");
@@ -85,7 +82,7 @@ test("device-only save, unrelated session isolation and explicit two-person rest
     await Promise.all([restart(a), restart(b)]);
     await connect(b, a);
     for (const p of [a, b]) await open(p);
-    await b.getByRole("switch", { name: "Vibrate for affection" }).tap();
+
     await tap(a, "Saved snapshot");
     await tap(a, "Offer saved snapshot");
     await tap(b, "Decline restore");
@@ -147,8 +144,8 @@ test("invalid frames and unavailable local storage fail without breaking the ses
   const b = await browser.newPage({ baseURL, hasTouch: true });
   try {
     await pair(a, b);
-    await tap(a, "Kiss");
-    await tap(a, "Send Kiss");
+    await tap(a, /My mood/);
+    await tap(a, /Happy/);
     await synced(a);
     await tap(a, "Saved snapshot");
     await a.evaluate((key) => localStorage.setItem(key, "invalid"), key);
@@ -199,9 +196,8 @@ test("invalid frames and unavailable local storage fail without breaking the ses
     await tap(a, "Save on this device");
     await expect(sheet(a).getByText(/Could not save/)).toBeVisible();
     await back(a);
-    await tap(a, "Hug");
-    await tap(a, "Send Hug");
-    await expect(sheet(b).getByText("Partner · Hug")).toBeVisible();
+    await tap(a, /My mood/);
+    await tap(a, "Clear mood");
     await expect(sheet(b).getByText("No mood yet")).toBeVisible();
     await expect(button(b, /Draw together/)).toContainText("0 strokes");
   } finally {

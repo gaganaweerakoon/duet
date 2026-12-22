@@ -26,7 +26,7 @@ async function post(
       method: "POST",
       mode: "same-origin",
       redirect: "error",
-      credentials: "omit",
+      credentials: "same-origin",
       referrerPolicy: "no-referrer",
       cache: "no-store",
       keepalive: action === "cancel",

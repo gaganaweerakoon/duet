@@ -53,7 +53,7 @@ export class Session {
   private sizes = { a: 0, b: 0 };
   private queue: Pending[] = [];
   private previewUntil = 0;
-  private buzzAt = -Infinity;
+
   private anchor = { position: 0, time: 0 };
   private lastPulse = 0;
   private peerPulse = 0;
@@ -62,7 +62,7 @@ export class Session {
   preview?: Ink;
   proposal?: Proposal;
   notice = "";
-  vibrate = false;
+
   get pending() {
     return this.queue.length;
   }
@@ -286,19 +286,6 @@ export class Session {
           bytes(raw),
         );
         this.send({ kind: "ack", seq: m.seq });
-        if (
-          a.kind === "gift" &&
-          this.vibrate &&
-          now - this.buzzAt > 1200 &&
-          !matchMedia("(prefers-reduced-motion: reduce)").matches
-        ) {
-          this.buzzAt = now;
-          try {
-            navigator.vibrate?.(55);
-          } catch {
-            /* Haptics are optional. */
-          }
-        }
         break;
       }
       case "preview":

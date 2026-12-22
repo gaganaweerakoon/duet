@@ -6,7 +6,6 @@ const tap = (page: Page, name: string) => button(page, name).tap();
 async function enter(page: Page) {
   page.setDefaultTimeout(12000);
   await page.goto("/");
-  await tap(page, "Menu");
   await tap(page, "Live chat");
 }
 function device(browser: Browser, baseURL: string | undefined) {

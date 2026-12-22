@@ -3,13 +3,11 @@ import {
   ArrowLeft,
   Check,
   Heart,
-  HeartHandshake,
   Headphones,
   ListChecks,
   Mail,
   Pencil,
   Save,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -20,12 +18,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { IconButton, Row } from "../../../common";
 import { moods } from "../../../model";
 import type { Peer } from "../../peer";
-import { gifts, textLimit, type Collection } from "./state";
+import { textLimit, type Collection } from "./state";
 import { Session } from "./session";
 import { Drawing } from "./Drawing";
 import { Listening } from "./Listening";
@@ -40,7 +37,13 @@ const pages = {
 };
 type Tab = keyof typeof pages;
 
-export default function Panel({ peer }: { peer: Peer }) {
+export default function Panel({
+  peer,
+  ringing,
+}: {
+  peer: Peer;
+  ringing: boolean;
+}) {
   const [, refresh] = useReducer((n) => n + 1, 0);
   const [session, setSession] = useState<Session>();
   useEffect(() => {
@@ -58,11 +61,20 @@ export default function Panel({ peer }: { peer: Peer }) {
         Live activities unavailable on this device.
       </p>
     );
-  return <Activities session={session} />;
+  return <Activities session={session} ringing={ringing} />;
 }
 
-function Activities({ session: s }: { session: Session }) {
+function Activities({
+  session: s,
+  ringing,
+}: {
+  session: Session;
+  ringing: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (ringing) setOpen(false);
+  }, [ringing]);
   const [tab, setTab] = useState<Tab>("home");
   const entry = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -83,7 +95,7 @@ function Activities({ session: s }: { session: Session }) {
   useEffect(() => {
     if (open) title.current?.focus({ preventScroll: true });
   }, [open, tab]);
-  const gift = s.data.lastGift;
+
   const status =
     s.phase === "unsupported"
       ? "Partner support unavailable"
@@ -97,14 +109,12 @@ function Activities({ session: s }: { session: Session }) {
               ? "Retry needed"
               : s.pending
                 ? s.pending + " pending"
-                : gift?.side === s.remote
-                  ? gift.value
-                  : "";
+                : "";
   return (
     <>
       <button
         ref={entry}
-        className="flex gap-2 items-center px-4 min-h-12 shrink-0 text-primary font-medium"
+        className="flex flex-col items-center justify-center min-w-0 px-1 min-h-12 text-primary font-medium text-sm border-l"
         aria-label="Live activities"
         aria-haspopup="dialog"
         onClick={() => {
@@ -112,9 +122,11 @@ function Activities({ session: s }: { session: Session }) {
           setOpen(true);
         }}
       >
-        <Heart size={19} />
-        Live activities
-        <span className="truncate caption" aria-live="polite">
+        <span className="flex gap-1 items-center">
+          <Heart size={18} />
+          Live activities
+        </span>
+        <span className="max-w-full truncate caption" aria-live="polite">
           {status}
         </span>
       </button>
@@ -246,10 +258,8 @@ function Home({
   session: Session;
   navigate: (tab: Tab) => void;
 }) {
-  const { mood, lastGift, notes, plans, lines, music } = s.data;
+  const { mood, notes, plans, lines, music } = s.data;
   const [choosing, choose] = useState(false);
-  const [gift, setGift] = useState<(typeof gifts)[number]>();
-  const [buzz, toggle] = useState(s.vibrate);
   return (
     <>
       <div className="us-mood bg-outgoing rounded-3xl">
@@ -279,67 +289,6 @@ function Home({
             </button>
           ))}
         </div>
-      )}
-      <div className="grid grid-cols-3">
-        {gifts.map((value, i) => {
-          const Icon = [Heart, HeartHandshake, Sparkles][i];
-          return (
-            <button
-              key={value}
-              aria-pressed={gift === value}
-              className="grid justify-items-center gap-1 text-xs min-h-12"
-              onClick={() => setGift(value)}
-            >
-              <span
-                className={
-                  "size-12 text-[#102F29] rounded-full grid place-items-center " +
-                  ["bg-[#f9d7cd]", "bg-[#daf3e5]", "bg-[#f6e7ca]"][i]
-                }
-              >
-                <Icon />
-              </span>
-              {value}
-            </button>
-          );
-        })}
-      </div>
-      {gift && (
-        <div className="flex gap-1">
-          <Button
-            className="grow min-w-0"
-            onClick={() => {
-              if (s.act({ kind: "gift", value: gift })) setGift(undefined);
-            }}
-          >
-            Send {gift}
-          </Button>
-          <IconButton
-            label="Cancel affection"
-            icon={X}
-            onClick={() => setGift(undefined)}
-          />
-        </div>
-      )}
-      <p role="status" className="text-sm text-center">
-        {lastGift
-          ? (lastGift.side === s.side ? "You" : "Partner") +
-            " · " +
-            lastGift.value
-          : "Shared in this Live chat only"}
-      </p>
-      <label className="flex items-center justify-between min-h-12 text-sm">
-        Vibrate for affection
-        <Switch
-          checked={buzz}
-          disabled={!navigator.vibrate}
-          onCheckedChange={(v) => {
-            s.vibrate = v;
-            toggle(v);
-          }}
-        />
-      </label>
-      {!navigator.vibrate && (
-        <p className="caption">Vibration isn’t available on this device.</p>
       )}
       <div className="divide-y">
         <Row
@@ -388,7 +337,7 @@ function Storage({ session: s }: { session: Session }) {
       <p>
         Only offer a copy intended for the current partner. Identity is
         unverified. If they accept, the saved content replaces both people’s
-        current activities. Music and affection are excluded.
+        current activities. Music is excluded.
       </p>
       <Button variant="secondary" onClick={() => s.offer()}>
         Offer saved snapshot

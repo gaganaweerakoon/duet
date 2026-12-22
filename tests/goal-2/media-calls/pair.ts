@@ -83,7 +83,6 @@ export async function enter(p: Page, legacy = false) {
     };
   }, legacy);
   await p.goto("/");
-  await click(p, "Menu");
   await click(p, "Live chat");
   // Generate test input, keeping the browser's MediaRecorder, RTP and SCTP real.
   await p.evaluate(() => {

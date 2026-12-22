@@ -5,23 +5,7 @@ import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSignaling, trustedOrigin, validHost } from "./signaling.mjs";
 
-const types = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".webmanifest": "application/manifest+json",
-  ".jpg": "image/jpeg",
-  ".png": "image/png",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".svg": "image/svg+xml",
-  ".ttf": "font/ttf",
-  ".mp3": "audio/mpeg",
-  ".webm": "video/webm",
-  ".json": "application/json",
-  ".md": "text/markdown; charset=utf-8",
-  ".txt": "text/plain",
-};
+import { types } from "./types.mjs";
 
 // Only serve files present in the build at startup. Never resolve a request
 // path against the filesystem, or serve source files via a SPA fallback.

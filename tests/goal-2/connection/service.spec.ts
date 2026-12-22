@@ -73,7 +73,6 @@ test("a single claimant can answer and only the creator can read it once", async
   try {
     for (const p of [page, second]) {
       await p.goto("/");
-      await p.getByRole("button", { name: "Menu", exact: true }).click();
       await p.getByRole("button", { name: "Live chat", exact: true }).click();
     }
     await page
@@ -139,7 +138,7 @@ test("rooms expire at the original deadline and cancellation frees capacity for 
   page,
 }) => {
   await page.goto("/");
-  for (const name of ["Menu", "Live chat", "Create invite"])
+  for (const name of ["Live chat", "Create invite"])
     await page.getByRole("button", { name, exact: true }).click();
   const offer = await page.getByLabel("Your code").inputValue();
   const make = async () => (await post("create", { offer })).json();

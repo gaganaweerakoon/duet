@@ -36,6 +36,7 @@ test("slash gestures play without creating messages", async ({ page }) => {
     };
   });
   await page.goto("/#chat");
+  await expect(page.locator(".message").first()).toBeVisible();
   const count = await page.locator(".message").count();
   const field = page.locator("#message");
   await field.fill("/");

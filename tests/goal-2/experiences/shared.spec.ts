@@ -12,7 +12,7 @@ import {
   enter,
 } from "./helpers";
 
-test("two moods, affection, ACK loss, haptic consent, Back and ordinary chat", async ({
+test("two moods, ACK loss, silent replay, Back and ordinary chat", async ({
   page: a,
   browser,
   baseURL,
@@ -42,28 +42,23 @@ test("two moods, affection, ACK loss, haptic consent, Back and ordinary chat", a
     await tap(a, /My mood/);
     await tap(a, "Clear mood");
     await expect(b.getByRole("heading", { name: "No mood yet" })).toBeVisible();
-    await tap(a, "Hug");
-    await tap(a, "Send Hug");
-    await expect(sheet(b).getByText("Partner · Hug")).toBeVisible();
-    expect(await b.evaluate(() => window.buzzes)).toBe(0);
-    await b.getByRole("switch", { name: "Vibrate for affection" }).tap();
+    await synced(a);
     await b.evaluate(() => (window.drop = "ack"));
-    await tap(a, "Kiss");
-    await tap(a, "Send Kiss");
-    await expect(sheet(b).getByText("Partner · Kiss")).toBeVisible();
+    await tap(a, /My mood/);
+    await tap(a, /Happy/);
+    await expect(b.getByRole("heading", { name: /Happy/ })).toBeVisible();
     await synced(a);
     expect(
       await a.evaluate(
         () =>
-          window.usFrames.filter((s) => JSON.parse(s).action?.value === "Kiss")
-            .length,
+          window.usFrames.filter((s) =>
+            JSON.parse(s).action?.value?.includes?.("Happy"),
+          ).length,
       ),
     ).toBeGreaterThan(1);
-    await repeat(a, "gift");
-    await tap(b, "Thinking of you");
-    await tap(b, "Send Thinking of you");
-    await expect(sheet(a).getByText("Partner · Thinking of you")).toBeVisible();
-    expect(await b.evaluate(() => window.buzzes)).toBe(1);
+    await repeat(a, "mood");
+    await expect(button(a, "Thinking of you")).toHaveCount(0);
+    expect(await b.evaluate(() => window.buzzes)).toBe(0);
     await b.goBack();
     await expect(sheet(b)).toHaveCount(0);
     await a.keyboard.press("Escape");
@@ -72,7 +67,7 @@ test("two moods, affection, ACK loss, haptic consent, Back and ordinary chat", a
     await tap(a, "Send live message");
     await expect(b.getByRole("log").getByText("Still connected")).toBeVisible();
     await open(a);
-    await expect(sheet(a).getByText("Partner · Thinking of you")).toBeVisible();
+    await expect(a.getByRole("heading", { name: /Cozy/ })).toBeVisible();
   } finally {
     await b.close();
   }

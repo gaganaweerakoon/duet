@@ -17,7 +17,6 @@ export const tools = async (p: Page, name: string | RegExp) => {
 };
 export async function enter(p: Page) {
   await p.goto("/");
-  await click(p, "Menu");
   await click(p, "Live chat");
 }
 export async function pair(a: Page, b: Page) {

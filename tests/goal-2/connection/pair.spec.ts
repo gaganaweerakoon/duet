@@ -84,8 +84,7 @@ for (const exit of [
       expect((await canceled).ok()).toBe(true);
       await aborted;
       if (exit === "Leave live chat") {
-        await expect(button(page, "Menu")).toBeVisible();
-        await tap(page, "Menu");
+        await expect(button(page, "Live chat")).toBeVisible();
         await tap(page, "Live chat");
       }
       if (exit === "Use manual pairing") {
@@ -139,7 +138,7 @@ test("expiry and going offline both stop the old attempt", async ({ page }) => {
   await enter(page);
   await create(page);
   await page.clock.fastForward(151000);
-  await expect(page.getByRole("alert")).toContainText("Invite expired");
+  await expect(page.getByRole("alert")).toContainText(/invite expired/i);
   await create(page);
   await page.context().setOffline(true);
   await expect(page.getByRole("alert")).toContainText("Network lost");

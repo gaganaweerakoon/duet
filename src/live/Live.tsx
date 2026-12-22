@@ -24,7 +24,7 @@ import { Pairing, type Phase } from "./Pairing";
 
 // Optional features own their own channel and mount once per connected session.
 const panels = import.meta.glob<{
-  default: React.ComponentType<{ peer: Peer }>;
+  default: React.ComponentType<{ peer: Peer; ringing: boolean }>;
 }>("./features/*/Panel.tsx", { eager: true });
 
 function Stream({
@@ -391,9 +391,15 @@ export function Live() {
             open
             typing={(on) => peer.current?.send({ kind: "typing", on })}
           >
-            {Object.entries(panels).map(([name, { default: Panel }]) => (
-              <Panel key={name} peer={peer.current!} />
-            ))}
+            <div className="grid grid-cols-2 shrink-0 border-t bg-card">
+              {Object.entries(panels).map(([name, { default: Panel }]) => (
+                <Panel
+                  key={name}
+                  peer={peer.current!}
+                  ringing={call?.stage === "incoming"}
+                />
+              ))}
+            </div>
           </Messages>
         </>
       )}

@@ -1,3 +1,4 @@
+import { command, Suggestions, useGestures } from "../../ui/Gestures";
 import {
   useEffect,
   useRef,
@@ -51,11 +52,15 @@ function pendingText(j: Job) {
   return j.op.kind;
 }
 export function Messages({
+  pc,
+  inCall,
   chat,
   open,
   typing,
   children,
 }: {
+  pc?: RTCPeerConnection;
+  inCall?: boolean;
   chat: Conversation;
   open: boolean;
   typing: (on: boolean) => void;
@@ -63,6 +68,7 @@ export function Messages({
 }) {
   useSyncExternalStore(chat.subscribe, chat.snapshot);
   const [view, show] = useState<View>();
+  const { fire, effect } = useGestures(open && !inCall && !view, pc);
   const [selected, choose] = useState("");
   const [draft, write] = useState("");
   const [reply, quote] = useState("");
@@ -79,7 +85,7 @@ export function Messages({
   const reference = rows.find((r) => r.id === (edit?.id || reply));
   const text = edit ? edit.text : draft;
   useEffect(() => {
-    if (open) chat.draft = text;
+    if (open) chat.draft = command(text) ? "" : text;
   }, [open, chat, text]);
   const ready = chat.mode === "ready";
   const waiting = useRef<{ id: string; text: string } | undefined>(undefined);
@@ -92,6 +98,9 @@ export function Messages({
     show(undefined);
     chat.report("");
   }
+  useEffect(() => {
+    if (inCall) show(undefined);
+  }, [inCall]);
   function compose() {
     focusComposer.current = true;
     close();
@@ -147,6 +156,19 @@ export function Messages({
     }
   });
   function submit(due = 0) {
+    const g = command(text);
+    if (g) {
+      if (edit || due) {
+        chat.report("Gestures can only be sent directly.");
+        return;
+      }
+      if (pc && fire(g)) {
+        write("");
+        typing(false);
+        close();
+      }
+      return;
+    }
     if (!text.trim() || chat.mode === "checking") return;
     if (edit) {
       if (chat.change(edit.id, { kind: "edit", text: text.trim() }))
@@ -326,6 +348,8 @@ export function Messages({
               />
             </div>
           )}
+          {effect}
+          {!edit && <Suggestions text={draft} choose={write} />}
           <form
             className="composer-wrap composer"
             onSubmit={(e) => {
@@ -429,6 +453,7 @@ export function Messages({
                   variant="outline"
                   disabled={
                     !ready ||
+                    command(draft) !== undefined ||
                     !draft.trim() ||
                     !!edit ||
                     (!!waiting.current &&
@@ -441,7 +466,7 @@ export function Messages({
                 >
                   Schedule message
                 </Button>
-                {(!draft.trim() || edit) && (
+                {(command(draft) !== undefined || !draft.trim() || edit) && (
                   <p className="caption">
                     Type a new message first to schedule it.
                   </p>

@@ -164,13 +164,13 @@ export default function Panel({ peer }: { peer: Peer }) {
         <button
           type="button"
           aria-label="Live files"
-          className="shrink-0 px-4 min-h-12 flex items-center justify-between gap-2 text-sm bg-card text-primary border-t text-left"
+          className="min-w-0 px-1 min-h-12 flex flex-col items-center justify-center text-sm text-primary"
         >
           <span className="flex items-center gap-2 font-medium shrink-0">
             <Paperclip size={18} />
             Files
           </span>
-          <span className="min-w-0 text-right text-xs text-muted-foreground">
+          <span className="max-w-full text-center text-xs text-muted-foreground">
             <span
               className="block truncate"
               aria-live={

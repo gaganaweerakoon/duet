@@ -56,7 +56,6 @@ export async function enter(page: Page, unsupported = false) {
     };
   }, unsupported);
   await page.goto("/");
-  await tap(page, "Menu");
   await tap(page, "Live chat");
 }
 export async function connect(a: Page, b: Page) {
