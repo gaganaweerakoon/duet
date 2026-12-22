@@ -114,11 +114,26 @@ export async function checkBrowser(url) {
       timeout: 15000,
     });
     await screenshot(b, "chat-412");
+    // Use a second independently generated WebP in the reverse direction.
+    await tap(a, "Stickers");
+    await a.getByLabel("Sticker source").setInputFiles("public/images/bay.jpg");
+    await a.getByLabel("Sticker text").fill("Until then!");
+    await a.getByRole("link", { name: "Export WebP" }).waitFor();
+    await tap(a, "Save sticker");
+    await tap(a, /Send sticker Custom/);
+    const stickers = (p) => p.getByRole("log").getByAltText("Sticker");
+    await expect(stickers(b)).toHaveCount(2, { timeout: 18000 });
+    await stickers(b)
+      .last()
+      .evaluate((image) => image.decode());
     await Promise.all([a.reload(), b.reload()]);
     await tap(a, "Chat with Robin");
     await tap(b, "Chat with Rowan");
     for (const p of [a, b]) {
-      await p.getByRole("log").getByAltText("Sticker").last().waitFor();
+      await expect(stickers(p)).toHaveCount(2, { timeout: 18000 });
+      await stickers(p).evaluateAll((images) =>
+        Promise.all(images.map((im) => im.decode())),
+      );
       await expect(p.getByRole("log")).toContainText("I’ll bring the picnic.");
       await tap(p, "Back");
       await tap(p, "Us");
@@ -138,7 +153,7 @@ export async function checkBrowser(url) {
     for (const p of [a, b]) await p.getByLabel("Your name").waitFor();
     assert.deepEqual(issues, []);
     console.log(
-      "PASS packaged Worker over HTTPS, WebRTC disabled, two mobile contexts, encrypted WebP creation and swipe reply, chat, restart, Notes and unpair.",
+      "PASS packaged Worker over HTTPS, WebRTC disabled, two mobile contexts, bidirectional encrypted WebP exchange and swipe reply, chat, restart, Notes and unpair.",
     );
   } finally {
     await browser.close();
