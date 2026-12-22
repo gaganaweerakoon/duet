@@ -21,6 +21,7 @@ export interface Pair {
   events: readonly Item[];
   connected: boolean;
   online: boolean;
+  iceServers?(): Promise<RTCIceServer[]>;
   send(kind: string, data: unknown): Promise<string>;
   retry(id: string): Promise<void>;
   now(): number;

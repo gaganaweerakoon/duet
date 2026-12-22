@@ -313,3 +313,162 @@
   background: var(--muted);
   border-radius: 16px;
 }
+.dc-call,
+.dc-call-msg {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  margin: auto;
+  width: min(100%, 560px);
+  max-width: 100%;
+  background: #102f29;
+  color: white;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.dc-call[open] {
+  height: 100dvh;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(10px, env(safe-area-inset-top)) 12px
+    max(16px, env(safe-area-inset-bottom));
+  gap: 10px;
+  overflow-y: auto;
+}
+.dc-call::backdrop {
+  background: #061f1af0;
+}
+.dc-call header,
+.dc-call footer,
+.dc-call-msg,
+.dc-answer,
+.dc-hang {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  flex: none;
+}
+.dc-call header,
+.dc-call-msg {
+  justify-content: space-between;
+}
+.dc-call header div {
+  min-width: 0;
+  font-size: 14px;
+}
+.dc-call header b {
+  display: block;
+  font-size: 19px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dc-call .dc-icon,
+.dc-answer,
+.dc-hang {
+  color: white;
+  background: #ffffff20;
+  border-radius: 40px;
+  min-height: 46px;
+  min-width: 46px;
+}
+.dc-answer,
+.dc-hang {
+  padding: 10px 14px;
+}
+.dc-answer {
+  background: #177d59;
+}
+.dc-hang {
+  background: #bf333a;
+}
+.dc-stage {
+  flex: 1;
+  min-height: 54px;
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #071d18;
+}
+.dc-stage video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: none;
+}
+.dc-stage video.dc-self {
+  inset: auto 12px 12px auto;
+  width: 28%;
+  height: 30%;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.dc-voice {
+  background: transparent;
+}
+.dc-voice video {
+  width: 1px;
+  height: 1px;
+}
+.dc-stats {
+  font-size: 14px;
+  text-align: center;
+}
+.dc-resume {
+  position: absolute;
+  left: 8%;
+  top: 18%;
+  background: #102f29;
+  color: white;
+  border-radius: 20px;
+  padding: 12px;
+}
+.dc-call.dc-mini[open],
+.dc-call-msg {
+  inset: auto 0 calc(76px + env(safe-area-inset-bottom));
+  height: auto;
+  width: min(96%, 420px);
+  padding: 8px 10px;
+  border-radius: 22px;
+  box-shadow: 0 4px 24px #021d1744;
+}
+.dc-mini[open] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+}
+.dc-mini header {
+  flex: 1;
+  min-width: 160px;
+}
+.dc-mini header b {
+  font-size: 14px;
+}
+.dc-mini .dc-stage {
+  position: absolute;
+  visibility: hidden;
+  width: 1px;
+  height: 1px;
+}
+.dc-call-msg .dc-icon {
+  color: white;
+}
+@media (max-height: 440px) {
+  .dc-call[open] {
+    padding-block: 5px;
+    gap: 4px;
+  }
+  .dc-call header div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .dc-call header b {
+    max-width: 40vw;
+  }
+}

@@ -101,3 +101,115 @@ test("offline, queued restart, transient typing and gestures, concurrent text an
     timeout: 18000,
   });
 });
+
+test("explicit retry, offline recovery, protected edits, forged metadata and unpair without history leakage", async ({
+  page: a,
+  other: b,
+  origin,
+}) => {
+  await pair(a, b, origin);
+  let fail = true;
+  await a.route("**/api/v3/send", (route) => {
+    if (fail && route.request().postDataJSON().ttl === 0) {
+      fail = false;
+      return route.fulfill({ status: 507, json: { now: Date.now() } });
+    }
+    return route.continue();
+  });
+  await send(a, "Retry from queue");
+  await expect(btn(a, "Retry")).toBeVisible({ timeout: 14000 });
+  await expect(log(b).locator("article")).toHaveCount(0);
+  await click(a, "Retry");
+  await expect(log(b).getByText("Retry from queue")).toHaveCount(1, {
+    timeout: 16000,
+  });
+  await b.evaluate(async () => {
+    const pair = window.transport;
+    const target = pair.events.find((e) => e.kind === "message")!.id;
+    await pair.send("edit", { target, text: "Other user's edit" });
+    await pair.send("delete", { target });
+    await pair.send("sticker", {
+      kind: "sticker",
+      ref: "not a valid reference",
+      mime: "image/svg+xml",
+      name: "bad.svg",
+      size: 3,
+    });
+    await pair.send("message", { text: "/hug" });
+    await pair.send("message", { text: "Received once", token: "repeat" });
+    await pair.send("message", { text: "Received once", token: "repeat" });
+    await pair.send("message", { text: "Sentinel" });
+  });
+  await expect(log(a).getByText("Sentinel")).toBeVisible({ timeout: 17000 });
+  for (const p of [a, b]) {
+    await expect(log(p).getByText("Received once")).toHaveCount(1);
+    await expect(log(p).getByText("Retry from queue")).toHaveCount(1);
+    await expect(log(p).locator("article")).toHaveCount(3);
+  }
+  await b.evaluate(() => window.transport.unpair());
+  for (const p of [a, b])
+    await expect
+      .poll(() => p.evaluate(() => window.transport.status), { timeout: 18000 })
+      .toBe("new");
+  await pair(a, b, origin);
+  for (const p of [a, b])
+    await expect(log(p).locator("article")).toHaveCount(0);
+});
+test("schedule survives reload, sends once after the due time, cancellation and revocation clear jobs", async ({
+  page: a,
+  other: b,
+  origin,
+}) => {
+  await pair(a, b, origin);
+  async function queue(text: string, delay: number) {
+    await click(a, "Chat tools");
+    await a.getByRole("button", { name: /^Schedule message/ }).click();
+    await a.getByLabel("Scheduled message", { exact: true }).fill(text);
+    const time = await a.evaluate((delay) => {
+      const d = new Date(window.transport.now() + delay);
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 19);
+    }, delay);
+    await a.getByLabel("Send at").fill(time);
+    await click(a, "Schedule send");
+    await expect(a.getByRole("dialog")).toHaveCount(0);
+  }
+  await queue("Scheduled post", 7000);
+  await expect(log(b).locator("article")).toHaveCount(0);
+  await a.reload();
+  await expect(log(b).getByText("Scheduled post")).toHaveCount(1, {
+    timeout: 24000,
+  });
+  await queue("Cancel me", 120000);
+  await click(a, "Chat tools");
+  await a.getByRole("button", { name: /^Schedule message/ }).click();
+  await click(a, "Cancel scheduled message");
+  await queue("Remove on unpair", 180000);
+  await b.evaluate(() => window.transport.unpair());
+  await expect
+    .poll(() => a.evaluate(() => window.transport.status), { timeout: 20000 })
+    .toBe("new");
+  await expect
+    .poll(() =>
+      a.evaluate(
+        () =>
+          new Promise<number>((resolve, reject) => {
+            const req = indexedDB.open("duet-chat-queue-v3");
+            req.onsuccess = () => {
+              const db = req.result;
+              const count = db
+                .transaction("scheduled")
+                .objectStore("scheduled")
+                .count();
+              count.onsuccess = () => {
+                resolve(count.result);
+                db.close();
+              };
+            };
+            req.onerror = reject;
+          }),
+      ),
+    )
+    .toBe(0);
+});
