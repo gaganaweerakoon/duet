@@ -127,14 +127,54 @@ export function Thread({
   );
 }
 
+const outcomes = new Map([
+  ["ended", "Ended"],
+  ["declined", "Declined"],
+  ["canceled", "Canceled"],
+  ["missed", "Missed"],
+  ["busy", "Busy"],
+  ["failed", "Failed"],
+]);
+export function callsOf(events: EventItem[]) {
+  const seen = new Set<string>();
+  const calls = [];
+  for (const item of events) {
+    const d = item.data;
+    if (
+      item.kind !== "callLog" ||
+      item.failed ||
+      !record(d) ||
+      typeof d.video !== "boolean" ||
+      typeof d.id !== "string" ||
+      !d.id ||
+      d.id.length > 180 ||
+      seen.has(d.id) ||
+      typeof d.outcome !== "string" ||
+      !outcomes.has(d.outcome) ||
+      typeof d.seconds !== "number" ||
+      !Number.isSafeInteger(d.seconds) ||
+      d.seconds < 0 ||
+      d.seconds > 864000
+    )
+      continue;
+    seen.add(d.id);
+    const direction = item.own ? "Outgoing" : "Incoming";
+    const label =
+      d.outcome === "ended" && d.seconds > 0
+        ? Math.floor(d.seconds / 60) +
+          ":" +
+          String(d.seconds % 60).padStart(2, "0")
+        : outcomes.get(d.outcome);
+    calls.push({
+      item,
+      video: d.video,
+      description: direction + " · " + label,
+    });
+  }
+  return calls.reverse();
+}
 function History({ events }: { events: EventItem[] }) {
-  const calls = events.filter(
-    (item) =>
-      item.kind === "callLog" &&
-      !item.failed &&
-      record(item.data) &&
-      typeof item.data.video === "boolean",
-  );
+  const calls = callsOf(events);
   if (!calls.length)
     return (
       <div className="d-quiet">
@@ -146,25 +186,16 @@ function History({ events }: { events: EventItem[] }) {
   return (
     <>
       <h2>Recent calls</h2>
-      {calls
-        .slice()
-        .reverse()
-        .map((item) => {
-          if (!record(item.data)) return null;
-          return (
-            <div className="d-row" key={item.id}>
-              {item.own ? (
-                <PhoneOutgoing aria-label="Outgoing" />
-              ) : (
-                <PhoneIncoming aria-label="Incoming" />
-              )}
-              <span className="d-grow">
-                {item.data.video ? "Video call" : "Voice call"}
-              </span>
-              <time>{stamp(item.at)}</time>
-            </div>
-          );
-        })}
+      {calls.map(({ item, video, description }) => (
+        <div className="d-row" key={item.id}>
+          {item.own ? <PhoneOutgoing /> : <PhoneIncoming />}
+          <span className="d-grow">
+            <strong>{video ? "Video call" : "Voice call"}</strong>
+            <span className="d-snippet">{description}</span>
+          </span>
+          <time>{stamp(item.at)}</time>
+        </div>
+      ))}
     </>
   );
 }

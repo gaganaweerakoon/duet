@@ -1,4 +1,5 @@
 .d-app {
+  --d-wash: color-mix(in srgb, var(--background) 18%, transparent);
   display: flex;
   flex-direction: column;
   isolation: isolate;
@@ -17,9 +18,7 @@
   outline: 3px solid var(--primary);
   outline-offset: 2px;
 }
-.d-app :is(input, textarea, button) {
-  font: inherit;
-}
+
 .d-app :is(button, input, textarea):disabled {
   cursor: default;
 }

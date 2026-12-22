@@ -60,7 +60,9 @@ export function clearWallpaper() {
   } catch {
     /* The stored photo is checked against pairId before use. */
   }
-  void del("photo", store()).catch(() => {});
+  void Promise.resolve()
+    .then(() => del("photo", store()))
+    .catch(() => {});
 }
 
 export function useAppearance(pairId: string) {
@@ -85,7 +87,8 @@ export function useAppearance(pairId: string) {
   useEffect(() => {
     if (!pairId) return;
     const active = ++ticket.current;
-    void get("photo", store())
+    void Promise.resolve()
+      .then(() => get("photo", store()))
       .then((stored) => {
         if (active !== ticket.current) return;
         if (
@@ -95,7 +98,10 @@ export function useAppearance(pairId: string) {
         )
           setPhoto(stored.blob);
         else {
-          if (stored) void del("photo", store()).catch(() => {});
+          if (stored)
+            void Promise.resolve()
+              .then(() => del("photo", store()))
+              .catch(() => {});
           change((current) =>
             current.wall === "Custom"
               ? { ...current, wall: defaults.wall }
@@ -174,7 +180,11 @@ export function wallpaper(
       backgroundPosition: "center",
     };
   return {
-    backgroundImage: pattern ? "url(/patterns/" + pattern + ".svg)" : "none",
+    backgroundImage: pattern
+      ? "linear-gradient(var(--d-wash),var(--d-wash)), url(/patterns/" +
+        pattern +
+        ".svg)"
+      : "none",
     backgroundSize: "180px auto",
   };
 }

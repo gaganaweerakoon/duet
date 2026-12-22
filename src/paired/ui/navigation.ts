@@ -61,8 +61,8 @@ export function useRoutes(root: Route = "Chats") {
     [scope, root, route, stack],
   );
   const back = useCallback(() => {
-    if (stack.length > 1) history.back();
-  }, [stack.length]);
+    if (stack.length > 1 && history.state?.scope === scope) history.back();
+  }, [stack.length, scope]);
   useEffect(() => {
     function escape(e: KeyboardEvent) {
       if (
