@@ -133,6 +133,53 @@ try {
   await call("put", a, { file, part: 0, box });
   await call("finish", a, { file });
   assert((await call("get", b, { file, part: 0 })).box === box);
+  if (process.env.DUET_WORKER_LIMITS) {
+    const file = randomUUID(),
+      bytes = 16 * 1024 * 1024;
+    const start = { file, bytes, mime: "application/octet-stream" };
+    await call("begin", a, { ...start, bytes: bytes + 1 }, 413);
+    const { parts } = await call("begin", a, start);
+    assert.equal(parts, 64);
+    const boxes = [];
+    for (let part = 0; part < parts; part++) {
+      const box = randomBytes(256 * 1024 + 28).toString("base64");
+      boxes.push(box);
+      await call("put", a, { file, part, box });
+    }
+    await call("finish", a, { file });
+    assert.equal((await call("meta", b, { file })).bytes, bytes);
+    for (let part = 0; part < parts; part++)
+      assert((await call("get", b, { file, part })).box === boxes[part]);
+    await call("remove", b, { file }, 403);
+    await call("remove", a, { file });
+    await call("get", b, { file, part: 0 }, 404);
+    // Only the original small file remains.
+    assert.equal(
+      (await db.prepare("SELECT count(*) as n FROM d3_chunk").first()).n,
+      1,
+    );
+    console.log(
+      "PASS 16 MiB file, 64 full chunks, refusal one byte above the cap and sender-only deletion.",
+    );
+    for (let i = 0; i < 42; i++) {
+      const box = randomBytes(65536 + 28).toString("base64");
+      const ack = await call("send", i % 2 ? a : b, {
+        event: randomUUID(),
+        ttl: 0,
+        box,
+      });
+      assert.equal(ack.seq, i + 2);
+    }
+    let after = 1;
+    for (const count of [20, 20, 2]) {
+      const { rows } = await call("sync", a, { after });
+      assert.equal(rows.length, count);
+      for (const row of rows) assert.equal(row.seq, ++after);
+    }
+    console.log(
+      "PASS 42 maximum-size event envelopes in three pages of 20, 20 and 2 with no gap or duplicate.",
+    );
+  }
   await call("unpair", b);
   await call("sync", a, { after: 0 }, 401);
   for (const table of ["d3_pair", "d3_chunk", "d3_file", "d3_event"])

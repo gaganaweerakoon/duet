@@ -34,6 +34,8 @@ DUET_WORKER_BROWSER=1 DUET_WORKER_CALLS=1 node tests/goal-3/pairing/worker.mjs
 
 Use `npm run package:stage3` on a clean integrated checkout with the `zip` utility installed. The command builds the client and Worker, then prints the versioned archive path in `artifacts.local`. It packages only the static output, runtime files, SQL, instructions and portable Worker. It excludes the owner's hosting configuration, test databases, credentials and fixture entry.
 
+For the optional full file and event budget check, run `DUET_WORKER_LIMITS=1 node tests/goal-3/pairing/worker.mjs`. The emulator uses generated opaque data and an ephemeral database. The client bundles the styles together and imports the paired feature module after setup. On a failed download the reload action retains the pairing.
+
 ## Owner-operated HTTPS
 
 **Existing private Sites Worker.** Use the owner’s configured checkout and preserve the current project identity, privacy settings and D1 binding named `DB`. Check the binding and migration history and back up the existing database first. Run the following from a fresh candidate checkout containing the owner's existing, untracked `.openai/hosting.json` for a Worker with no static entry. Use a clean output directory.
