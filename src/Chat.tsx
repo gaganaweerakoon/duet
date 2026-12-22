@@ -204,7 +204,8 @@ const Bubble = memo(function Bubble({
           m.own && "order-first",
         )}
         onClick={open}
-        aria-label={"Message options for " + summary(m)}
+        aria-label="Message options"
+        aria-description={summary(m)}
       >
         <Ellipsis size={18} />
       </button>
