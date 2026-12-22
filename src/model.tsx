@@ -6,7 +6,15 @@ import React, {
   useLayoutEffect,
   useEffect,
 } from "react";
-import { get, set, clear, keys, del } from "idb-keyval";
+import {
+  get,
+  set,
+  clear,
+  keys,
+  del,
+  createStore,
+  promisifyRequest,
+} from "idb-keyval";
 import { toast } from "sonner";
 import { nextEvent, pendingFor, reconcile } from "./messaging/delivery";
 
@@ -181,7 +189,8 @@ function initial() {
     name: "Mira",
     avatar: picture("face3"),
     mode: "light",
-    wall: "Plain",
+    wall: "Stars & flowers",
+    wallChosen: false,
     accent: "Mint",
     pinned: "",
     mood: "☕ Cozy",
@@ -227,6 +236,7 @@ type Data = {
   patch: (p: Partial<DB> | ((d: DB) => Partial<DB>)) => void;
   send: (p: Payload) => void;
   edit: (key: string, p: Payload) => void;
+  root: string;
   view: View;
   go: (name: string, value?: any, replace?: boolean) => void;
   back: () => void;
@@ -241,12 +251,14 @@ type Data = {
   reset: () => void;
   focus: () => void;
 };
+// Reuse the original idb-keyval database for the isolated legacy entry.
+const localStore = createStore("keyval-store", "keyval");
 const Context = createContext<Data>(null!);
 export const useDuet = () => useContext(Context);
 export async function saveBlob(b: Blob) {
   const key = "blob-" + id();
   try {
-    await set(key, b);
+    await set(key, b, localStore);
     return key;
   } catch {
     throw Error("Could not save to this browser. Check storage and try again.");
@@ -273,7 +285,7 @@ export function useMediaSource(src = "") {
     if (!stored) return;
     let live = true,
       url = "";
-    get<Blob>(src)
+    get<Blob>(src, localStore)
       .then((b) => {
         if (!live) return;
         if (b instanceof Blob && b.size) url = URL.createObjectURL(b);
@@ -320,7 +332,10 @@ function checkComposer(db: DB) {
 export function Provider({ children }: { children: React.ReactNode }) {
   const [db, setDB] = useState<DB>(initial),
     [loaded, load] = useState(false);
-  const [views, nav] = useState<View[]>([]);
+  const [views, nav] = useState<View[]>(() =>
+    location.hash === "#chat" ? [{ name: "chat" }] : [],
+  );
+  const returning = useRef(false);
   const [activity, setActivity] = useState<string>();
   const storage = useRef(true);
   const [session, nextSession] = useState(0);
@@ -341,7 +356,11 @@ export function Provider({ children }: { children: React.ReactNode }) {
   const patch: Data["patch"] = (p) =>
     setDB((d) => {
       const delta = typeof p === "function" ? p(d) : p;
-      const next = { ...d, ...delta };
+      const next = {
+        ...d,
+        ...delta,
+        ...(delta.wall !== undefined && { wallChosen: true }),
+      };
       return delta.msgs || delta.draftReply || delta.draftEdit
         ? checkComposer(next)
         : next;
@@ -359,11 +378,24 @@ export function Provider({ children }: { children: React.ReactNode }) {
     );
   };
   useEffect(() => {
-    get<DB>("duet-v1")
+    get<DB>("duet-v1", localStore)
       .then((saved) => {
         if (saved)
           setDB(
-            checkComposer(reconcile({ ...initial(), ...saved }, Date.now())),
+            checkComposer(
+              reconcile(
+                {
+                  ...initial(),
+                  ...saved,
+                  // Older builds always saved Plain, including for untouched settings.
+                  wall:
+                    !saved.wallChosen && (!saved.wall || saved.wall === "Plain")
+                      ? "Stars & flowers"
+                      : saved.wall,
+                },
+                Date.now(),
+              ),
+            ),
           );
       })
       .catch(() => {
@@ -375,8 +407,30 @@ export function Provider({ children }: { children: React.ReactNode }) {
         );
       })
       .finally(() => load(true));
-    history.replaceState({ level: 0 }, "");
-    const pop = () => nav((v) => v.slice(0, history.state?.level ?? 0));
+    // A reload dismisses nested sheets. Unwind their old history entries so
+    // Android Back still returns to Chats in a single gesture.
+    const landing = location.hash === "#chat" ? 1 : 0;
+    const savedLevel = history.state?.level;
+    if (
+      Number.isInteger(savedLevel) &&
+      savedLevel > landing &&
+      savedLevel < history.length
+    ) {
+      history.go(landing - savedLevel);
+    } else history.replaceState({ level: landing }, "");
+    const pop = () => {
+      if (returning.current) {
+        returning.current = false;
+        history.replaceState({ level: 1 }, "", "#chat");
+        return;
+      }
+      const level = history.state?.level ?? 0;
+      nav((v) =>
+        level === 1 && location.hash === "#chat"
+          ? [{ name: "chat" }]
+          : v.slice(0, level),
+      );
+    };
     window.addEventListener("popstate", pop);
     return () => {
       window.clearTimeout(focusTimer.current);
@@ -385,7 +439,14 @@ export function Provider({ children }: { children: React.ReactNode }) {
   }, []);
   useLayoutEffect(() => {
     if (!loaded || !storage.current) return;
-    set("duet-v1", db).catch(() =>
+    localStore("readwrite", (store) => {
+      store.put(db, "duet-v1");
+      // Begin committing before navigation can abort a pending write.
+      // Auto-commit otherwise waits for the put success event to run.
+      const done = promisifyRequest(store.transaction);
+      store.transaction.commit?.();
+      return done;
+    }).catch(() =>
       toast.error("Browser storage is full. Changes may not persist.", {
         id: "storage",
       }),
@@ -414,17 +475,27 @@ export function Provider({ children }: { children: React.ReactNode }) {
       document.querySelectorAll("audio").forEach((el) => el.pause());
     const v = { name, value };
     if (!replace || !views.length)
-      history.pushState({ level: views.length + 1 }, "");
+      history.pushState(
+        { level: views.length + 1 },
+        "",
+        name === "chat" ? "#chat" : undefined,
+      );
     nav((old) => [...(replace ? old.slice(0, -1) : old), v]);
   };
   function back() {
     if (views.length) history.back();
   }
   function home() {
-    if (views.length) {
-      history.go(-views.length);
-      nav([]);
+    // Feature actions (reply, send, jump) always return to the conversation.
+    if (!views.length) {
+      go("chat");
+      return;
     }
+    if (views.length > 1) {
+      returning.current = true;
+      history.go(1 - views.length);
+    } else history.replaceState({ level: 1 }, "", "#chat");
+    nav([{ name: "chat" }]);
   }
   function jump(key: string) {
     home();
@@ -510,7 +581,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
     window.clearTimeout(focusTimer.current);
     toast.dismiss();
     setActivity(undefined);
-    clear()
+    clear(localStore)
       .then(() => {
         toast("Sample conversation restored");
       })
@@ -532,11 +603,11 @@ export function Provider({ children }: { children: React.ReactNode }) {
       ...db.stickers,
       ...db.schedule.map((m) => m.src),
     ]);
-    keys()
+    keys(localStore)
       .then((list) =>
         list.forEach((k) => {
           if (typeof k === "string" && k.startsWith("blob-") && !keep.has(k))
-            void del(k).catch(() => {});
+            void del(k, localStore).catch(() => {});
         }),
       )
       .catch(() => {});
@@ -556,7 +627,8 @@ export function Provider({ children }: { children: React.ReactNode }) {
         edit,
         send,
         call,
-        view: views.at(-1) ?? { name: "chat" },
+        root: views[0]?.name ?? "inbox",
+        view: views.at(-1) ?? { name: "inbox" },
         go,
         back,
         home,

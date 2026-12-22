@@ -34,7 +34,7 @@ test("minimized video keeps controls and elapsed time through sharing and ends o
   };
   const before = seconds(await timer.innerText());
   await tap(page, "Minimize call");
-  await tap(page, "Us");
+  await tap(page, "Stickers");
   await page.goBack();
   await expect(button(page, "Return to call")).toBeVisible();
   await tap(page, "Camera");
@@ -55,21 +55,21 @@ test("minimized video keeps controls and elapsed time through sharing and ends o
   await expect(
     page.locator(".message").filter({ hasText: /Video call ·/ }),
   ).toHaveCount(1);
-  await tap(page, "Menu");
+  await tap(page, "Back to chats");
   await tap(page, "Calls");
   await expect(button(page, /Video call · .*Outgoing/)).toHaveCount(1);
 });
 test("decline and answer an incoming call, Escape closes only settings and Back writes one summary", async ({
   page,
 }) => {
-  await tap(page, "Menu");
+  await tap(page, "Back to chats");
   await tap(page, "Calls");
   await tap(page, "Try an incoming video call");
   await tap(page, "Decline");
   await expect(
     page.locator(".message").filter({ hasText: "Video call · Declined" }),
   ).toHaveCount(1);
-  await tap(page, "Menu");
+  await tap(page, "Back to chats");
   await tap(page, "Calls");
   await tap(page, "Try an incoming call");
   await tap(page, "Answer");
@@ -85,5 +85,6 @@ test("decline and answer an incoming call, Escape closes only settings and Back 
   ).toBeVisible();
   await expect(button(page, /Voice call · .*Incoming/)).toHaveCount(1);
   await tap(page, "Back");
+  await tap(page, "Open chat with Mira");
   await expect(button(page, "Voice call")).toBeVisible();
 });

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 166" fill="none">
+ <defs>
+  <g id="blossom"><g stroke="none"><path fill="#ff91b8" d="M0-3C-10-12-2-15 0-12C2-15 10-12 0-3Z" id="petal"/><use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(216)"/><use href="#petal" transform="rotate(288)"/><circle r="5" fill="#ff91b8"/><circle r="3.3" fill="#ed568d"/><circle r="2" fill="#ffe48a"/></g></g>
+  <g id="flower">
+    <path d="M0 0Q3 14-2 42" stroke="#27795f" stroke-width="2"/>
+    <path d="M0 24Q0 13 13 11Q11 20 0 24M0 31Q-12 29-14 17Q-1 19 0 31" fill="#27795f"/>
+    <use href="#blossom"/>
+  </g>
+  <g id="star"><path d="M0-10 3-3.6 10-3 4.7 1.7 6.2 9 0 5.4-6.2 9-4.7 1.7-10-3-3-3.6Z" fill="#ffcf48" stroke="#e7a535" stroke-width="1.1" stroke-linejoin="round" stroke-opacity="1"/></g>
+  <path id="leaf" d="M0 0Q-4-17 4-30Q10-15 0 0" fill="#39886a"/>
+  <linearGradient id="sun" x2="0" y2="1">
+   <stop stop-color="#ffdf9b"/><stop offset="1" stop-color="#fff4d8"/>
+  </linearGradient>
+ </defs>
+ <circle cx="265" cy="81" r="37" fill="url(#sun)"/>
+ <use href="#star" x="76" y="39"/><use href="#star" transform="translate(92 32) scale(.55)"/>
+ <use href="#star" x="357" y="52"/><use href="#star" transform="translate(313 22) scale(.58)"/>
+ <path d="M152 42q7-2 12 5q3-8 11-8M178 30q4-1 7 3q2-5 7-6" stroke="#489277" stroke-linecap="round" stroke-width="1.8"/>
+ <path d="M0 86Q44 69 97 91T213 92T342 88T420 81V166H0Z" fill="#e0f2e6"/>
+ <path d="M0 68Q76 74 137 109T299 112T420 93V166H0Z" fill="#bce6cd"/>
+ <path d="M37 166Q84 129 193 119C297 109 317 66 420 62V166" fill="#a1d9ba"/>
+ <path d="M0 117Q77 96 192 141Q272 171 420 91V166H0" fill="#70bb99"/>
+ <path d="M0 143Q68 121 154 166H0M420 128Q367 111 264 166H420" fill="#469a79"/>
+ <use href="#leaf" transform="translate(33 153) rotate(-56)"/>
+ <use href="#leaf" transform="translate(31 149) rotate(25) scale(.7)"/>
+ <use href="#leaf" transform="translate(385 153) rotate(43)"/>
+ <use href="#leaf" transform="translate(365 147) rotate(-39) scale(.87)"/>
+ <use href="#flower" transform="translate(55 113) rotate(13) scale(1.04)"/>
+ <use href="#flower" transform="translate(15 107) rotate(-17) scale(.84)"/>
+ <use href="#flower" transform="translate(83 128) rotate(-11) scale(.64)"/>
+ <use href="#flower" transform="translate(400 98) rotate(14) scale(1.1)"/>
+ <use href="#flower" transform="translate(363 116) rotate(-13) scale(.8)"/>
+ <use href="#flower" transform="translate(331 133) rotate(18) scale(.62)"/>
+ <use href="#blossom" transform="translate(25 157) scale(.48)"/>
+ <use href="#blossom" transform="translate(118 149) scale(.35)"/>
+ <use href="#blossom" transform="translate(383 157) scale(.44)"/>
+ <path d="M138 134h.1M101 123h.1M36 108h.1M307 131h.1M344 115h.1M312 149h.1M409 145h.1M65 155h.1M52 145h.1M288 158h.1" stroke="#fff3c1" stroke-width="4" stroke-linecap="round"/>
+</svg>

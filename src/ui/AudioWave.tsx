@@ -36,14 +36,20 @@ export function AudioWave({
     if (!player || unavailable) return;
     if (!player.paused) {
       player.pause();
+      setPlaying(false);
       return;
     }
     document.querySelectorAll("audio").forEach((other) => {
       if (other !== player) other.pause();
     });
     try {
-      await player.play();
+      // paused changes synchronously. Waiting for the queued play event
+      // leaves an already active track labeled "Play" during a quick switch.
+      const started = player.play();
+      setPlaying(!player.paused);
+      await started;
     } catch (error) {
+      setPlaying(!player.paused);
       // Switching tracks can interrupt a pending play promise.
       if (!(error instanceof DOMException && error.name === "AbortError"))
         setFailed(true);
@@ -64,8 +70,8 @@ export function AudioWave({
         onTimeUpdate={(event) =>
           seek(event.currentTarget.ended ? 0 : event.currentTarget.currentTime)
         }
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        onPlay={(event) => setPlaying(!event.currentTarget.paused)}
+        onPause={(event) => setPlaying(!event.currentTarget.paused)}
         onEnded={() => {
           setPlaying(false);
           seek(0);

@@ -34,7 +34,6 @@ test("the install option consumes a browser offer only on explicit activation", 
 }) => {
   page.setDefaultTimeout(10000);
   await page.goto("/");
-  await page.getByRole("button", { name: "Menu" }).tap();
   await page.getByRole("button", { name: "Settings" }).tap();
   const install = page.getByRole("button", { name: /Install Duet/ });
   await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
