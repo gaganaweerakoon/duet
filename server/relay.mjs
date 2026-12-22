@@ -114,6 +114,13 @@ async function handle(req, db, now, env) {
     await db.batch([
       q("DELETE FROM d3_limit WHERE until_ms<=?", now),
       q("DELETE FROM d3_revoked WHERE until_ms<=?", now),
+      // A timed-out creation response may arrive after the invite expired.
+      // Retire the id before sweeping so that retry cannot reopen the code.
+      q(
+        "INSERT OR IGNORE INTO d3_revoked SELECT id,? FROM d3_pair WHERE member IS NULL AND deadline<=?",
+        now + day,
+        now,
+      ),
       q("DELETE FROM d3_pair WHERE member IS NULL AND deadline<=?", now),
       q(
         "DELETE FROM d3_event WHERE rowid IN (SELECT rowid FROM d3_event WHERE expires<=? LIMIT 128)",
@@ -254,7 +261,8 @@ async function handle(req, db, now, env) {
     await q(
       `INSERT OR IGNORE INTO d3_event(pair_id,seq,id,side,at,ttl,expires,body)
  SELECT id,seq+1,?,?,?,?,?,? FROM d3_pair WHERE id=? AND member IS NOT NULL
- AND (creator=? OR member=?) AND event_count<10000 AND event_bytes+?<=16777216`,
+ AND (creator=? OR member=?) AND event_count<10000 AND event_bytes+?<=16777216
+ AND (SELECT coalesce(sum(event_bytes),0) FROM d3_pair)+?<=67108864`,
       event,
       side,
       now,
@@ -264,6 +272,7 @@ async function handle(req, db, now, env) {
       id,
       key,
       key,
+      box.length,
       box.length,
     ).run();
     const row = await q(
@@ -312,7 +321,8 @@ async function files(q, op, body, id, side, now, limit) {
       `INSERT OR IGNORE INTO d3_file(pair_id,id,side,bytes,mime,expires)
  SELECT id,?,?,?,?,? FROM d3_pair WHERE id=? AND member IS NOT NULL AND
  (SELECT count(*) FROM d3_file WHERE pair_id=?) < 256 AND
- (SELECT coalesce(sum(bytes),0) FROM d3_file WHERE pair_id=?) + ? <= 67108864`,
+ (SELECT coalesce(sum(bytes),0) FROM d3_file WHERE pair_id=?) + ? <= 67108864 AND
+ (SELECT coalesce(sum(bytes),0) FROM d3_file) + ? <= 134217728`,
       file,
       side,
       bytes,
@@ -321,6 +331,7 @@ async function files(q, op, body, id, side, now, limit) {
       id,
       id,
       id,
+      bytes,
       bytes,
     ).run();
   }

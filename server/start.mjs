@@ -32,6 +32,8 @@ const relay = createRelay();
 const server = createServer(
   { headersTimeout: 10000, requestTimeout: 15000 },
   (req, res) => {
+    if (files.has("/duet-release.json") && req.url.startsWith("/api/pair/"))
+      return res.writeHead(404).end();
     relay.middleware(req, res, () =>
       signaling.middleware(req, res, () => {
         if (!validHost(req, trusted)) return res.writeHead(403).end();

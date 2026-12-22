@@ -275,6 +275,56 @@ test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline re
         ref,
       ),
     ).toBe(true);
+    // Out-of-space while caching an inbound page must not lose the page
+    // or move the durable cursor past it. Local credentials remain usable.
+    await a.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === "session" && typeof args[1] === "number")
+          throw new DOMException("No space", "QuotaExceededError");
+        return put.apply(this, args);
+      };
+    });
+    await returning.evaluate(() =>
+      window.probe.send("notes", {
+        v: 1,
+        kind: "create",
+        text: "Local recovery",
+      }),
+    );
+    await expect.poll(() => has(a, "notes"), { timeout: 15000 }).toBe(1);
+    expect(await a.evaluate(() => window.probe.error.includes("cache"))).toBe(
+      true,
+    );
+    await a.reload();
+    await state(a, "paired");
+    await expect.poll(() => has(a, "notes"), { timeout: 15000 }).toBe(1);
+    expect(await a.evaluate(() => window.probe.error)).toBe("");
+    await returning.evaluate(() => window.probe.unpair());
+    await state(a, "new");
+    for (const p of [a, returning]) {
+      await state(p, "new");
+      const count = await p.evaluate(
+        async () =>
+          new Promise<number>((resolve, reject) => {
+            const open = indexedDB.open("duet-relay-v3");
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+              const db = open.result;
+              const rows = db
+                .transaction("session")
+                .objectStore("session")
+                .count();
+              rows.onsuccess = () => {
+                db.close();
+                resolve(rows.result);
+              };
+              rows.onerror = () => reject(rows.error);
+            };
+          }),
+      );
+      expect(count).toBe(0);
+    }
     expect(host.paths.every((path) => /^\/api\/v3\/[a-z]+$/.test(path))).toBe(
       true,
     );
