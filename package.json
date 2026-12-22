@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "vite",
     "start": "npm run build && node server/start.mjs",
+    "package:stage3": "npm run build:worker && node server/package-stage3.mjs",
+    "build:worker": "npm run build && node server/build-site.mjs dist --portable",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "playwright test"
+    "test": "node server/test.mjs",
+    "test:paired": "playwright test --config tests/goal-3/pairing/paired.config.ts"
   },
   "dependencies": {
     "react": "^19.2.0",

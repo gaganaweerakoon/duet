@@ -5,7 +5,8 @@ import { extname, join, resolve, sep } from "node:path";
 import { types } from "./types.mjs";
 
 const root = resolve(process.argv[2] || "dist-client");
-const out = resolve("dist");
+const portable = process.argv.includes("--portable");
+const out = resolve(portable ? "worker.local" : "dist");
 if (root === out || out.startsWith(root + sep))
   throw Error("Use a separate client build directory");
 const files = {};
@@ -26,16 +27,30 @@ for (const name of await readdir(root, {
   ];
 }
 if (!files["/index.html"]) throw Error("Missing client build");
-const config = JSON.parse(await readFile(".openai/hosting.json", "utf8"));
-if (config.d1 !== "DB" || config.static || !config.project_id)
-  throw Error("Expected a Sites Worker with a DB binding");
-const service = await readFile(new URL("./edge.mjs", import.meta.url), "utf8");
-await mkdir("dist/server", { recursive: true });
-await cp(".openai/hosting.json", "dist/.openai/hosting.json");
-await cp("drizzle", "dist/drizzle", { recursive: true });
+if (
+  Object.keys(files).some((path) =>
+    /^\/(images|gifs|server|drizzle|\.openai)\/|\.mp3$/.test(path),
+  )
+)
+  throw Error(
+    "Expected an isolated Stage 3 client without fixtures or server files",
+  );
+if (!portable) {
+  const config = JSON.parse(await readFile(".openai/hosting.json", "utf8"));
+  if (config.d1 !== "DB" || config.static || !config.project_id)
+    throw Error("Expected a Sites Worker with a DB binding");
+}
+const delivery = await readFile(
+  new URL("./relay.mjs", import.meta.url),
+  "utf8",
+);
+await mkdir(join(out, "server"), { recursive: true });
+if (!portable)
+  await cp(".openai/hosting.json", join(out, ".openai/hosting.json"));
+await cp("drizzle", join(out, "drizzle"), { recursive: true });
 await writeFile(
-  "dist/server/index.js",
-  service +
+  join(out, "server/index.js"),
+  delivery +
     "\nconst assets=" +
     JSON.stringify(files) +
     ";\nexport default {fetch:" +
@@ -45,7 +60,8 @@ await writeFile(
 
 async function serve(request, env) {
   const path = new URL(request.url).pathname;
-  if (path.startsWith("/api/pair/")) return pair(request, env.DB);
+  if (path.startsWith("/api/v3/"))
+    return relay(request, env.DB, Date.now(), env);
   const asset = assets[path === "/" ? "/index.html" : path];
   if (!asset) return new Response(null, { status: 404 });
   if (!["GET", "HEAD"].includes(request.method))
