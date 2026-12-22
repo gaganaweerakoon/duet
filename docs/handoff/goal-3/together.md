@@ -1,0 +1,5 @@
+# Stage 3 · Together
+
+Mount one Music controller in normal flow above the active screen, even when collapsed. The player needs at least 200 × 200 visible CSS pixels while playing. Keep it mounted across navigation. Keep Gestures mounted once per pairing with active set to visible chat. Render Mood with own for the picker and without ownership (own={false}) next to the partner avatar. Together supplies Us actions and opens Music via onListen. Unmount all on unpair. No new packages.
+
+Transport uses ordered durable mood, notes, plans and drawing events. Route gesture with data.kind equal to hug or kiss over the ephemeral channel. Music needs short-lived music events, including command, acknowledgment and sync frames. Leave chat messages and notifications independent. Call UI can dispatch window CustomEvent("duet:call", {detail:{active:true}}) on ringing / active, then active false at teardown. Music also suspends when its player is obscured. Do not include the legacy demo entry in the production build.
