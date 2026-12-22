@@ -46,4 +46,41 @@ npm run test:paired
 
 To rerun the UI checks, use `npm run test:paired -- tests/goal-3/ui`. After the checks pass, set `DUET_UI_EVIDENCE` to a fresh local directory and run `npm run test:paired -- tests/goal-3/ui/walkthrough.spec.ts`. Do not attach raw traces, browser profiles or screenshots of usable codes. The walkthrough masks the invitation field at capture time.
 
-For the optional local Worker and D1 check, follow the [pairing handoff](pairing.md). Miniflare 4 is required by the test harness. The browser check uses temporary self-signed HTTPS and independent Chromium contexts. No deployment is required.
+For the optional local Worker and D1 check, follow the [pairing handoff](https://github.com/gaganaweerakoon/duet/blob/1947e1a2719e87430e9228851f1675960d134811/docs/handoff/goal-3/pairing.md). Miniflare 4 is required by the test harness. The browser check uses temporary self-signed HTTPS and independent Chromium contexts. No deployment is required.
+
+## Verification
+
+The tested UI and test source is `7dce9527edbedd667f843cf1751d37ba2ab2b664`. Only this handoff and PNG evidence follow it. A detached combined checkout used the following heads, with no feature merges into the UI branch.
+
+| Workspace | Git revision |
+| --- | --- |
+| Pairing | `1947e1a2719e87430e9228851f1675960d134811` |
+| Chat | `7e890f851546d7ead8855dad3f2ca2a5473e291a` |
+| Together | `310db19d5b992ba5644017eb6996941ec8dc8809` |
+
+The pairing owner included all four heads in `integration/stage-3` at `debad397c3ef4ab0bedcbb78b7b2e177989d6bad`. With the additional candidate test included, all 281 tracked files outside docs matched that revision by Git object ID.
+
+- Node 24.22.3, npm 11.19.1, Playwright Chromium. Production TypeScript, Vite and Worker packaging passed. The initial JS was 96.31 kB gzip. The paired JS was 68.36 kB gzip.
+- All 18 UI checks passed on the combined build. Coverage included closing both Chromium processes, rejecting a third profile and recovering one queued message after reopening. Other checks covered blocked storage, interrupted chunk recovery, offline revocation, a clean new pair, an untouched legacy store, Android-sized viewports, Back, focus, labels, rotation, reduced motion, keyboard-sized resizing, sheets over calls, remote media and activity sync.
+- Combined Stage 3 run had 52 passes, one timeout in the chat scheduling test and one skipped opt-in live YouTube test. The same scheduling case passed unchanged via `npm run test:paired -- tests/goal-3/chat/chat.spec.ts:158`. The integration-only `tests/goal-3/pairing/candidate.spec.ts` also passed separately. Earlier concurrent runs had additional browser timeouts. The interrupted-download test was corrected to keep the outage active across automatic retries.
+- Legacy regression had 138 passes in isolation. In a combined checkout, 136 passed initially and two media tests timed out. Both passed on a separate run with `node tests/goal-3/ui/legacy.mjs tests/goal-2/media-calls/files.spec.ts:22 tests/goal-2/media-calls/limits.spec.ts:47`.
+- `DUET_WORKER_BROWSER=1 DUET_WORKER_CALLS=1 node tests/goal-3/pairing/worker.mjs ../scratch/g3-mf4` passed using a separate Miniflare 4.20260730.0 install. This covered D1 upgrade, authorization, asset routing, bidirectional WebP, swipe reply, recovery and revocation over local HTTPS with WebRTC disabled for messaging. A separate call used authenticated ICE lookups, real WebRTC and generated Chromium audio and video sources.
+- Earlier development checks included actual expiry after 301 seconds and an axe-core 4.14.1 scan of 11 screens with no remaining automated violations in the checked WCAG A/AA rules. These checks do not replace TalkBack, physical keyboard, camera, network or device testing.
+
+No deployment, private-site access change, physical Android trial, carrier traversal, TURN service or live YouTube playback was verified here. Chrome viewport emulation and network toggling approximate device conditions. The UI needs a reachable origin on cold launch.
+
+## Sanitized screenshots
+
+Both walkthroughs use two fresh sessions and real relay events. The solid block covers the invitation. Names and messages were entered by the test. Each screenshot was taken after the corresponding interaction succeeded.
+
+| Screen | 360 × 760 | 412 × 892 |
+| --- | --- | --- |
+| Fresh launch | [360 px](../../../tests/goal-3/ui/evidence/360/01-fresh.png) | [412 px](../../../tests/goal-3/ui/evidence/412/01-fresh.png) |
+| Invitation | [360 px](../../../tests/goal-3/ui/evidence/360/02-pairing.png) | [412 px](../../../tests/goal-3/ui/evidence/412/02-pairing.png) |
+| Empty chat | [360 px](../../../tests/goal-3/ui/evidence/360/03-empty-chat.png) | [412 px](../../../tests/goal-3/ui/evidence/412/03-empty-chat.png) |
+| Quoted sticker reply | [360 px](../../../tests/goal-3/ui/evidence/360/04-active-chat.png) | [412 px](../../../tests/goal-3/ui/evidence/412/04-active-chat.png) |
+| Sticker tray | [360 px](../../../tests/goal-3/ui/evidence/360/05-stickers.png) | [412 px](../../../tests/goal-3/ui/evidence/412/05-stickers.png) |
+| Shared song awaiting consent | [360 px](../../../tests/goal-3/ui/evidence/360/06-listening.png) | [412 px](../../../tests/goal-3/ui/evidence/412/06-listening.png) |
+| Us | [360 px](../../../tests/goal-3/ui/evidence/360/07-us.png) | [412 px](../../../tests/goal-3/ui/evidence/412/07-us.png) |
+| End pairing | [360 px](../../../tests/goal-3/ui/evidence/360/08-confirmation.png) | [412 px](../../../tests/goal-3/ui/evidence/412/08-confirmation.png) |
+| Chats | [360 px](../../../tests/goal-3/ui/evidence/360/09-home.png) | [412 px](../../../tests/goal-3/ui/evidence/412/09-home.png) |
