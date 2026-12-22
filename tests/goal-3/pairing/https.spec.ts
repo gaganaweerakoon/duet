@@ -142,14 +142,15 @@ test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline re
   const pages: Page[] = [];
   try {
     for (let i = 0; i < 3; i++) {
-      const p = await browser.newPage({
+      const ctx = await browser.newContext({
         ignoreHTTPSErrors: true,
         isMobile: true,
         hasTouch: true,
         viewport: { width: 360, height: 800 },
       });
+      const p = await ctx.newPage();
       pages.push(p);
-      await p.addInitScript(() =>
+      await ctx.addInitScript(() =>
         Object.defineProperty(window, "RTCPeerConnection", {
           value: undefined,
         }),
@@ -216,6 +217,8 @@ test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline re
         );
       }, ref),
     ).toBe(true);
+    await a.waitForFunction(() => window.probe.connected);
+    expect(await has(a, "music")).toBe(0);
     const db = new DatabaseSync(host.db, { readOnly: true });
     const content =
       JSON.stringify(db.prepare("SELECT * FROM d3_pair").all()) +
@@ -234,11 +237,17 @@ test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline re
     await b.evaluate(() =>
       window.probe.send("message", { text: "queued fixture" }),
     );
-    await b.context().setOffline(false);
+    // Close the tab *before* it can dispatch. Reopen on the same device.
+    const returning = await b.context().newPage();
+    await b.close();
+    pages.push(returning);
+    await returning.context().setOffline(false);
+    await returning.goto(host.origin);
+    await state(returning, "paired");
     await expect.poll(() => has(a, "message"), { timeout: 15000 }).toBe(2);
-    await b.context().setOffline(true);
+    await returning.context().setOffline(true);
     await a.context().setOffline(true);
-    await b.evaluate(() =>
+    await returning.evaluate(() =>
       window.probe.send("message", { text: "must not leave" }),
     );
     await a.evaluate(() => window.probe.unpair());
@@ -246,13 +255,13 @@ test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline re
     await a.context().setOffline(false);
     await state(a, "new");
     const sent = host.paths.filter((p) => p.endsWith("/send")).length;
-    await b.context().setOffline(false);
-    await state(b, "new");
+    await returning.context().setOffline(false);
+    await state(returning, "new");
     expect(host.paths.filter((p) => p.endsWith("/send")).length).toBe(sent);
-    await b.evaluate(() => window.probe.create("New start"));
-    const code = await b.evaluate(() => window.probe.invite);
+    await returning.evaluate(() => window.probe.create("New start"));
+    const code = await returning.evaluate(() => window.probe.invite);
     await a.evaluate((value) => window.probe.join("Other", value), code);
-    for (const p of [a, b]) {
+    for (const p of [a, returning]) {
       await state(p, "paired");
       expect(await p.evaluate(() => window.probe.events.length)).toBe(0);
     }
@@ -270,7 +279,9 @@ test("real HTTPS through Node with WebRTC absent, restart, lost ACKs, offline re
       true,
     );
   } finally {
-    await Promise.all(pages.map((p) => p.close()));
+    await Promise.all(
+      [...new Set(pages.map((p) => p.context()))].map((c) => c.close()),
+    );
     await host.close();
   }
 });

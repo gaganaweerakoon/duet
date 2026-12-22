@@ -1,5 +1,5 @@
-import { createStore, get, update } from "idb-keyval";
-import type { Device } from "./api";
+import { createStore, get, promisifyRequest } from "idb-keyval";
+import type { Device, Packet } from "./api";
 
 export type Job = { id: string; box: string; at: number; failed?: boolean };
 export type Local = Device & {
@@ -14,6 +14,7 @@ export type Local = Device & {
   self: string;
   other: string;
   jobs: Job[];
+  cursor?: number;
 };
 export type Revoking = Device & { phase: "revoking" };
 export type Saved = Local | Revoking;
@@ -25,18 +26,23 @@ export async function change(
   expected: Device | undefined,
   fn: (old: Saved | undefined) => Saved | undefined,
 ) {
-  let next: Saved | undefined;
-  await update<Saved | undefined>(
-    "current",
-    (old) => {
-      if (old?.pass !== expected?.pass)
-        throw Error("Pairing changed in another tab. Reopen Duet.");
-      next = fn(old);
+  return store("readwrite", async (db) => {
+    const old: Saved | undefined = await promisifyRequest(db.get("current"));
+    if (old?.pass !== expected?.pass)
+      throw Error("Pairing changed in another tab. Reopen Duet.");
+    const next = fn(old);
+    try {
+      if (!old || !next || next.phase === "revoking") db.clear();
+      if (next) db.put(next, "current");
+      await promisifyRequest(db.transaction);
       return next;
-    },
-    store,
-  );
-  return next;
+    } catch (e) {
+      try {
+        db.transaction.abort();
+      } catch {}
+      throw e;
+    }
+  });
 }
 export async function modify(expected: Local, fn: (current: Local) => void) {
   return (await change(expected, (old) => {
@@ -45,4 +51,44 @@ export async function modify(expected: Local, fn: (current: Local) => void) {
     fn(old);
     return old;
   })) as Local;
+}
+
+// Advance the cursor in the same transaction as the ciphertext. A restart
+// never skips uncached durable rows. Live signals have no local history.
+export function cache(s: Local, packets: Packet[]) {
+  return store("readwrite", async (db) => {
+    const current: Saved | undefined = await promisifyRequest(
+      db.get("current"),
+    );
+    if (current?.phase !== "paired" || current.pass !== s.pass) return;
+    const cursor = packets.at(-1)!.seq;
+    if (cursor <= (current.cursor ?? 0)) return;
+    try {
+      for (const row of packets) if (!row.ttl) db.put(row, row.seq);
+      db.put({ ...current, cursor }, "current");
+      await promisifyRequest(db.transaction);
+    } catch (e) {
+      try {
+        db.transaction.abort();
+      } catch {}
+      throw e;
+    }
+  });
+}
+export async function cached(s: Local, now: number) {
+  if (!s.cursor) return [];
+  return store("readwrite", async (db) => {
+    const current: Saved | undefined = await promisifyRequest(
+      db.get("current"),
+    );
+    if (current?.phase !== "paired" || current.pass !== s.pass) return [];
+    const rows: Packet[] = await promisifyRequest(
+      db.getAll(IDBKeyRange.bound(1, s.cursor!)),
+    );
+    return rows.filter((row) => {
+      if (row.at + 90 * 86400000 > now) return true;
+      db.delete(row.seq);
+      return false;
+    });
+  });
 }

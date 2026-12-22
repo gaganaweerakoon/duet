@@ -61,10 +61,11 @@ export function requester(
   return async (op, data = {}, signal) => {
     const abort = new AbortController();
     const stop = () => abort.abort();
-    const timeout = window.setTimeout(stop, 20000);
+
     const before = Date.now();
     signal?.throwIfAborted();
     life.throwIfAborted();
+    const timeout = window.setTimeout(stop, 20000);
     life.addEventListener("abort", stop);
     signal?.addEventListener("abort", stop);
     try {
