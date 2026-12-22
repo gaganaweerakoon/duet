@@ -108,10 +108,43 @@ for (const width of [360, 412])
         await expect(b.getByRole("log").getByAltText("Sticker")).toBeVisible({
           timeout: 20000,
         });
-        await message(b, "See you at six ☀️");
+        const sticker = b.getByRole("log").getByAltText("Sticker");
+        await sticker.evaluate((el: HTMLImageElement) => el.decode());
+        const box = (await sticker.boundingBox())!;
+        const touch = await b.context().newCDPSession(b);
+        try {
+          for (let step = 0; step <= 8; step++) {
+            await touch.send("Input.dispatchTouchEvent", {
+              type: step ? "touchMove" : "touchStart",
+              touchPoints: [
+                {
+                  x: box.x + box.width / 2 + step * 11,
+                  y: box.y + box.height / 2,
+                },
+              ],
+            });
+          }
+          await touch.send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+          });
+        } finally {
+          await touch.detach();
+        }
+        await expect(b.getByText(/Replying to .*Sticker/)).toBeVisible();
+        // Chrome can suppress an immediate synthetic tap within the swipe.
+        // Enter the reply over multiple keystrokes, then use the touch target.
+        const reply = b.getByLabel("Message", { exact: true });
+        await expect(reply).toBeFocused();
+        await reply.pressSequentially("See you at six", { delay: 45 });
+        await tap(b, "Send");
+        await expect(reply).toHaveValue("");
         await expect(a.getByRole("log")).toContainText("See you at six", {
           timeout: 15000,
         });
+        await expect(
+          a.getByRole("log").getByRole("button", { name: "Sticker" }),
+        ).toHaveCount(1);
         await capture(a, "04-active-chat");
         await a.goBack();
         await tap(a, "Us");
@@ -130,8 +163,8 @@ for (const width of [360, 412])
         await capture(a, "06-listening");
         await a.goBack();
         await tap(a, "Chats");
-        await expect(button(a, "Chat with Sam")).toContainText(
-          "See you at six",
+        await expect(button(a, "Chat with Sam")).toHaveAccessibleDescription(
+          /See you at six/,
         );
         await capture(a, "09-home");
         await tap(a, "Settings");

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 
 test.skip(
@@ -15,14 +15,17 @@ test("two devices verify, read a real message, resume after reload and revoke", 
 }) => {
   const { a, b } = await start(browser, baseURL);
   try {
-    await expect(button(a, "Chat with Robin")).toContainText(
-      "Start your conversation",
+    await expect(button(a, "Chat with Robin")).toHaveAccessibleDescription(
+      /Start your conversation/,
     );
     await tap(a, "Chat with Robin");
     await message(a, "Shall we go?");
-    await expect(button(b, "Chat with River")).toContainText("Shall we go?", {
-      timeout: 15000,
-    });
+    await expect(button(b, "Chat with River")).toHaveAccessibleDescription(
+      /Shall we go\?/,
+      {
+        timeout: 15000,
+      },
+    );
     await expect(b.getByLabel("1 unread")).toBeVisible();
     await tap(b, "Chat with River");
     await expect(b.getByRole("log")).toContainText("Shall we go?");
@@ -40,7 +43,9 @@ test("two devices verify, read a real message, resume after reload and revoke", 
     await expect(button(b, "Chat with River")).toBeVisible();
     await expect(b.getByLabel("1 unread")).toHaveCount(0, { timeout: 12000 });
     await Promise.all([a.reload(), b.reload()]);
-    await expect(button(a, "Chat with Robin")).toContainText("On my way");
+    await expect(button(a, "Chat with Robin")).toHaveAccessibleDescription(
+      /On my way/,
+    );
     await tap(a, "Settings");
     await tap(a, "End pairing");
     await expect(a.getByRole("dialog")).toBeVisible();
@@ -162,6 +167,32 @@ test("compact chat handles large text, rotation, Back, sheets and music navigati
   }
 });
 
+// A sentinel in the retired store catches both accidental migration into
+// the real UI and overly broad site-storage wipes on revocation.
+async function legacyValue(page: Page, write = false) {
+  return page.evaluate(
+    (save) =>
+      new Promise<string>((resolve, reject) => {
+        const req = indexedDB.open("keyval-store");
+        req.onupgradeneeded = () => req.result.createObjectStore("keyval");
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction("keyval", save ? "readwrite" : "readonly");
+          const store = tx.objectStore("keyval");
+          if (save) store.put("retired data", "duet-v1");
+          const read = store.get("duet-v1");
+          tx.oncomplete = () => {
+            db.close();
+            resolve(read.result);
+          };
+          tx.onabort = () => reject(tx.error);
+        };
+      }),
+    write,
+  );
+}
+
 test("offline unpair is pending until reconnect, and re-pairing starts clean", async ({
   browser,
   baseURL,
@@ -169,9 +200,10 @@ test("offline unpair is pending until reconnect, and re-pairing starts clean", a
   const { a, b } = await start(browser, baseURL);
   try {
     await tap(a, "Chat with Robin");
+    await legacyValue(a, true);
     await message(a, "Old conversation");
-    await expect(button(b, "Chat with River")).toContainText(
-      "Old conversation",
+    await expect(button(b, "Chat with River")).toHaveAccessibleDescription(
+      /Old conversation/,
       { timeout: 16000 },
     );
     await a.goBack();
@@ -200,6 +232,8 @@ test("offline unpair is pending until reconnect, and re-pairing starts clean", a
       await tap(p, /Chat with/);
       await expect(p.getByRole("log")).not.toContainText("Old conversation");
     }
+    expect(await legacyValue(a)).toBe("retired data");
+    await expect(a.getByText("retired data")).toHaveCount(0);
     await message(a, "A fresh start");
     await expect(b.getByRole("log")).toContainText("A fresh start", {
       timeout: 15000,
@@ -245,6 +279,113 @@ test("cancel invalidates the code, clipboard denial allows manual select and pas
     await tap(b, "Confirm and join");
     await expect(b.getByRole("alert")).toContainText(/expired|already used/);
     await expect(button(b, "The codes match")).toHaveCount(0);
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+
+test("denied browser storage shows recovery and preserves a clean entry", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.name));
+  await page.addInitScript(() => {
+    for (const key of ["indexedDB", "localStorage"])
+      Object.defineProperty(window, key, {
+        get() {
+          throw new DOMException("Storage unavailable", "SecurityError");
+        },
+      });
+  });
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText(/storage/i);
+  await expect(button(page, "Retry connection")).toBeVisible();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("Us receives real notes, plans and drawing. Back closes one sheet at a time", async ({
+  browser,
+  baseURL,
+}) => {
+  test.skip(!existsSync("src/paired/Together.tsx"), "Requires Together");
+  const { a, b } = await start(browser, baseURL);
+  try {
+    for (const p of [a, b]) {
+      await tap(p, "Us");
+      await tap(p, "Notes");
+      await expect(p.getByText("No notes yet")).toBeVisible();
+    }
+    await a.getByLabel("New note").fill("Bring a picnic blanket");
+    await tap(a, "Add note");
+    await expect(b.getByRole("article")).toContainText(
+      "Bring a picnic blanket",
+      { timeout: 15000 },
+    );
+    for (const p of [a, b]) {
+      await p.goBack();
+      await expect(button(p, "Bucket list")).toBeVisible();
+      await tap(p, "Bucket list");
+    }
+    await b.getByLabel("New plan").fill("Watch the sunset");
+    await tap(b, "Add plan");
+    await expect(a.getByRole("checkbox")).toBeVisible({ timeout: 15000 });
+    await a.getByRole("checkbox").tap();
+    await expect(b.getByRole("checkbox")).toBeChecked({ timeout: 15000 });
+    for (const p of [a, b]) {
+      await p.goBack();
+      await tap(p, "Draw together");
+      await expect(
+        p.getByLabel("Shared canvas", { exact: true }),
+      ).toBeVisible();
+    }
+    const rect = (await a
+      .getByLabel("Shared canvas", { exact: true })
+      .boundingBox())!;
+    await a.mouse.move(rect.x + 20, rect.y + 20);
+    await a.mouse.down();
+    await a.mouse.move(rect.x + 90, rect.y + 60, { steps: 10 });
+    await a.mouse.up();
+    await expect(b.locator('svg[aria-label="Shared canvas"] path')).toHaveCount(
+      1,
+      { timeout: 16000 },
+    );
+    await a.goBack();
+    await expect(button(a, "Draw together")).toBeVisible();
+    await a.goBack();
+    await expect(button(a, "Chat with Robin")).toBeVisible();
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+
+test("an interrupted paired download offers recovery and never creates a second pairing", async ({
+  browser,
+  baseURL,
+}) => {
+  const { a, b } = await start(browser, baseURL);
+  try {
+    const chunk = await a.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .map((e) => e.name)
+        .find((url) => /\/Paired-[^/]+\.js$/.test(new URL(url).pathname)),
+    );
+    expect(!!chunk).toBe(true);
+    await a.route(chunk!, (route) => route.abort("connectionfailed"), {
+      times: 1,
+    });
+    await a.reload();
+    await expect(a.getByRole("alert")).toContainText(/reload Duet/);
+    await expect(button(a, "Create invitation")).toHaveCount(0);
+    await tap(a, "Reload Duet");
+    await expect(button(a, "Chat with Robin")).toBeVisible();
+    await tap(a, "Chat with Robin");
+    await message(a, "Back again");
+    await expect(button(b, "Chat with River")).toHaveAccessibleDescription(
+      /Back again/,
+      { timeout: 16000 },
+    );
   } finally {
     await Promise.all([a.close(), b.close()]);
   }

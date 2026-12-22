@@ -321,6 +321,12 @@ export function Welcome({
           Keep Duet open while you reconnect. Access ends when the server
           confirms.
         </p>
+        {/could not save|storage|quota/i.test(pair.error) && (
+          <p role="alert">
+            This device couldn’t save your request. Keep this page open until
+            Duet confirms the pairing has ended.
+          </p>
+        )}
         <Button
           disabled={sending || offline}
           onClick={() => act(() => pair.unpair())}
