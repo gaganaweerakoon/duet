@@ -1,28 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Phone,
   PhoneOff,
   Video,
-  Send,
   Mic,
   MicOff,
   VideoOff,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
-import { Textarea } from "../components/ui/textarea";
+import { Messages } from "./messages/Messages";
+import { Conversation } from "./messages/session";
 import { IconButton } from "../common";
-import { useDuet, time } from "../model";
+import { useDuet } from "../model";
 import { toast } from "sonner";
 import { Peer, type Signal } from "./peer";
 
-type Message = {
-  id: string;
-  text: string;
-  own: boolean;
-  at: number;
-  delivered?: boolean;
-};
 type Call = {
   stage: "asking" | "ringing" | "incoming" | "connected";
   video: boolean;
@@ -91,12 +84,10 @@ export function Live() {
     [input, enter] = useState(""),
     [error, warn] = useState(""),
     [busy, working] = useState(false);
-  const [items, list] = useState<Message[]>([]),
-    [draft, write] = useState(""),
+  const [chat] = useState(() => new Conversation()),
     [typing, type] = useState(false);
   const peer = useRef<Peer | null>(null),
     active = useRef(true),
-    area = useRef<HTMLDivElement>(null),
     timer = useRef(0);
   const current = useRef<Call | null>(null);
   const [call, display] = useState<Call | null>(null),
@@ -117,6 +108,8 @@ export function Live() {
   }
   function finish(why: string) {
     hangup(false);
+    chat.disconnect();
+    clearTimeout(timer.current);
     peer.current?.close();
     peer.current = null;
     output("");
@@ -127,6 +120,7 @@ export function Live() {
   }
   useEffect(() => {
     active.current = true;
+    void chat.history.load();
     function leave() {
       finish("Session ended.");
     }
@@ -134,6 +128,7 @@ export function Live() {
     return () => {
       active.current = false;
       window.removeEventListener("pagehide", leave);
+      chat.disconnect();
       window.clearTimeout(timer.current);
       peer.current?.close();
       peer.current = null;
@@ -158,10 +153,6 @@ export function Live() {
     }, 45000);
     return () => clearTimeout(t);
   }, [call]);
-  useLayoutEffect(() => {
-    const el = area.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [items.length, phase, call]);
   async function media(p: Peer, video: boolean, answering: boolean) {
     state({ stage: "asking", video });
     try {
@@ -187,20 +178,9 @@ export function Live() {
     if (peer.current !== p) return;
     switch (m.kind) {
       case "message":
-        type(false);
-        list((old) =>
-          old.some((v) => v.id === m.id)
-            ? old
-            : [...old, { id: m.id, text: m.text, own: false, at: Date.now() }],
-        );
-        p.send({ kind: "ack", id: m.id });
-        break;
       case "ack":
-        list((old) =>
-          old.map((v) =>
-            v.own && v.id === m.id ? { ...v, delivered: true } : v,
-          ),
-        );
+        if (m.kind === "message") type(false);
+        chat.basic(p, m);
         break;
       case "typing":
         type(m.on);
@@ -260,6 +240,7 @@ export function Live() {
           output("");
           enter("");
           warn("");
+          chat.opened();
           show("open");
         },
         (why) => {
@@ -268,6 +249,7 @@ export function Live() {
         (m) => receive(next, m),
       );
       p = peer.current = next;
+      chat.bind(next, () => type(false));
       const code =
         step === "invite" ? await next.invite() : await next.join(codeInput);
       if (peer.current !== p || p.channel.readyState === "open") return;
@@ -277,6 +259,7 @@ export function Live() {
     } catch (e) {
       if (!active.current) return;
       if (step !== "finish") {
+        chat.disconnect();
         p?.close();
         peer.current = null;
       }
@@ -288,17 +271,6 @@ export function Live() {
     } finally {
       working(false);
     }
-  }
-  function submit() {
-    const text = draft.trim(),
-      id = crypto.randomUUID();
-    if (!text) return;
-    if (!peer.current?.send({ kind: "message", text, id })) {
-      toast("Message not sent. Try again.");
-      return;
-    }
-    list((old) => [...old, { id, text, own: true, at: Date.now() }]);
-    write("");
   }
   const connected = call?.stage === "connected";
   return (
@@ -333,15 +305,16 @@ export function Live() {
         )}
       </header>
       {phase !== "open" ? (
-        <Pairing
-          {...{ phase, show, out, input, enter, busy, error, warn, connect }}
-          restart={() => {
-            finish("");
-            list([]);
-            write("");
-            show("start");
-          }}
-        />
+        <>
+          <Pairing
+            {...{ phase, show, out, input, enter, busy, error, warn, connect }}
+            restart={() => {
+              finish("");
+              show("start");
+            }}
+          />
+          <Messages chat={chat} open={false} typing={() => {}} />
+        </>
       ) : (
         <>
           {call && (
@@ -411,66 +384,15 @@ export function Live() {
               </div>
             </div>
           )}
-          <div ref={area} className="scroll-pane px-4 gap-3 pt-4" role="log">
-            <p className="caption text-center">
-              Direct session · Leaving clears this chat
-            </p>
-            {items.map((m) => (
-              <div
-                key={m.id}
-                className={
-                  "bubble " + (m.own ? "own self-end" : "theirs self-start")
-                }
-              >
-                <div className="body-text">{m.text}</div>
-                <span className="meta">
-                  {time(m.at)} {m.own && (m.delivered ? "Delivered" : "Sent")}
-                </span>
-              </div>
-            ))}
-          </div>
-          {Object.entries(panels).map(([name, { default: Panel }]) => (
-            <Panel key={name} peer={peer.current!} />
-          ))}
-          <form
-            className="composer-wrap composer"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit();
-            }}
+          <Messages
+            chat={chat}
+            open
+            typing={(on) => peer.current?.send({ kind: "typing", on })}
           >
-            <div className="field">
-              <Textarea
-                aria-label="Live message"
-                className="mx-3"
-                rows={1}
-                placeholder="Message"
-                maxLength={4000}
-                value={draft}
-                onChange={(e) => {
-                  write(e.target.value);
-                  peer.current?.send({ kind: "typing", on: !!e.target.value });
-                }}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.nativeEvent.isComposing &&
-                    !e.shiftKey
-                  ) {
-                    e.preventDefault();
-                    submit();
-                  }
-                }}
-              />
-            </div>
-            <IconButton
-              type="submit"
-              label="Send live message"
-              className="send"
-              icon={Send}
-              disabled={!draft.trim()}
-            />
-          </form>
+            {Object.entries(panels).map(([name, { default: Panel }]) => (
+              <Panel key={name} peer={peer.current!} />
+            ))}
+          </Messages>
         </>
       )}
     </section>
