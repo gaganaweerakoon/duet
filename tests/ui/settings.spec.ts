@@ -5,7 +5,7 @@ const tap = (page: Page, name: string | RegExp) => button(page, name).tap();
 
 test.beforeEach(async ({ page }) => {
   page.setDefaultTimeout(10000);
-  await page.goto("/");
+  await page.goto("/#chat");
 });
 
 test("nickname, photo and live appearance persist through Back and reload", async ({
@@ -65,7 +65,7 @@ test("pairing and app lock stay simulated, reset defaults to cancel and clears s
   await page
     .getByLabel("Message", { exact: true })
     .fill("Keep until confirmed");
-  await tap(page, "Menu");
+  await tap(page, "Back to chats");
   await tap(page, "Settings");
   await tap(page, /Verify devices/);
   await expect(page.getByText(/Simulation only/)).toBeVisible();
@@ -97,7 +97,7 @@ test("pairing and app lock stay simulated, reset defaults to cancel and clears s
   await tap(page, "Reset prototype");
   await expect(page.getByLabel("Message", { exact: true })).toHaveValue("");
   await page.reload();
-  await tap(page, "Menu");
+  await tap(page, "Back to chats");
   await tap(page, "Settings");
   await expect(toggle).not.toBeChecked();
 });

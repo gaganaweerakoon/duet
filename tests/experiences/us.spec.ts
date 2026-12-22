@@ -39,9 +39,9 @@ test("reduced motion, offline hug, cancellation and repeated send", async ({
     };
   });
   await page.goto("/");
-  await tap(page, "Menu");
+  await tap(page, "Settings");
   await page.getByRole("switch", { name: "Simulate offline" }).tap();
-  await tap(page, "Close");
+  await tap(page, "Chats");
   await openUs(page);
   await tap(page, "Kiss");
   await tap(page, "Cancel");
@@ -85,12 +85,12 @@ test("all three affection actions respect disabled haptics and preserve the repl
     };
   });
   await page.goto("/");
-  await tap(page, "Menu");
   await tap(page, "Settings");
   await page.getByRole("switch", { name: "Haptics" }).tap();
   await expect(page.getByRole("switch", { name: "Haptics" })).not.toBeChecked();
   await expect.poll(async () => (await saved(page))?.vibrate).toBe(false);
   await page.reload();
+  await tap(page, "Open chat with Mira");
   await page.getByText("Remember this beach?", { exact: true }).tap();
   await tap(page, "Reply");
   await expect(page.getByText("Reply to Mira")).toBeVisible();
@@ -106,6 +106,7 @@ test("all three affection actions respect disabled haptics and preserve the repl
     await tap(page, "Back to Us");
   }
   await tap(page, "Back");
+  await tap(page, "Open chat with Mira");
   const thought = page
     .locator(".message")
     .filter({ hasText: "Thinking of you 💚" });

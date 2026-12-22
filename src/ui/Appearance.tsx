@@ -1,7 +1,8 @@
 import { useRef, useState, useEffect } from "react";
 import { Check, CheckCheck, Image, Moon, MoonStar, Sun } from "lucide-react";
 import { Page, Row } from "../common";
-import { picture, useDuet } from "../model";
+import { walls, wallpaperStyle } from "./wallpaper";
+import { useDuet } from "../model";
 
 const themes = [
   ["light", "Light", Sun],
@@ -14,7 +15,6 @@ const colors = [
   ["Ocean", "#ADDDF9"],
   ["Lilac", "#DBCDFF"],
 ];
-const walls = ["Plain", "sea", "forest", "flower", "sun", "coast"];
 
 // WCAG relative luminance for the opaque sRGB foregrounds and bubbles.
 function luminance(color: string) {
@@ -50,11 +50,7 @@ function Preview({ showContrast }: { showContrast: boolean }) {
         className="chat-preview"
         role="group"
         aria-label="Live chat preview"
-        style={
-          db.wall === "Plain"
-            ? undefined
-            : { backgroundImage: "url(" + picture(db.wall) + ")" }
-        }
+        style={wallpaperStyle(db.wall)}
       >
         <div className="preview-bubble theirs">
           Remember this beach?
@@ -92,7 +88,7 @@ export function Appearance() {
         {wallpaper ? (
           <>
             <h3>Chat background</h3>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-2">
               {walls.map((wall) => (
                 <button
                   key={wall}
@@ -101,14 +97,10 @@ export function Appearance() {
                   onClick={() => patch(() => ({ wall }))}
                 >
                   <span
-                    className="block aspect-square bg-background bg-center bg-cover"
-                    style={
-                      wall === "Plain"
-                        ? undefined
-                        : { backgroundImage: "url(" + picture(wall) + ")" }
-                    }
+                    className="block aspect-[1.5] bg-background bg-center bg-cover"
+                    style={wallpaperStyle(wall, true)}
                   />
-                  <span className="block py-2 capitalize text-sm font-medium">
+                  <span className="block py-1.5 first-letter:uppercase text-xs font-medium">
                     {wall}
                   </span>
                   {db.wall === wall && (

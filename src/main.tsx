@@ -3,6 +3,8 @@ import { useState, useEffect } from "react";
 import { Toaster } from "sonner";
 import { Provider, useDuet } from "./model";
 import { Live } from "./live/Live";
+import { wallpaperStyle } from "./ui/wallpaper";
+import { Inbox } from "./ui/Inbox";
 import { Chat } from "./Chat";
 import {
   Profile,
@@ -20,6 +22,7 @@ import { Call, Calls } from "./Calls";
 import { useBubblePan, useOverlayFocus, useViewport } from "./ui/navigation";
 import { InstallProvider } from "./ui/Install";
 import "./index.css";
+import "./ui/compact.css";
 const views: Record<string, React.ComponentType> = {
   menu: Menu,
   live: Live,
@@ -56,7 +59,7 @@ const views: Record<string, React.ComponentType> = {
   calls: Calls,
 };
 function App() {
-  const { view, db, back, call } = useDuet();
+  const { view, db, back, call, root } = useDuet();
   const [mini, miniaturize] = useState(false);
   const Overlay = views[view.name];
   useViewport();
@@ -87,8 +90,18 @@ function App() {
           alt="Duet"
         />
       </div>
-      <div className="app" data-mini={mini}>
+      <div
+        className="app"
+        data-mini={mini}
+        style={
+          {
+            "--live-wall": wallpaperStyle(db.wall).backgroundImage ?? "none",
+            "--live-size": wallpaperStyle(db.wall).backgroundSize ?? "cover",
+          } as React.CSSProperties
+        }
+      >
         <Chat mini={mini && view.name === "call"} />
+        {(root === "inbox" || root === "schedule") && <Inbox />}
         {["affection", "mood"].includes(view.name) && (
           <div inert aria-hidden="true">
             <Us />

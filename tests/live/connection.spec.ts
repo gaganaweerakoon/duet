@@ -3,7 +3,6 @@ const btn = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
 async function enter(p: Page) {
   await p.goto("/");
-  await btn(p, "Menu").click();
   await btn(p, "Live chat").click();
 }
 test("a malformed connection code is rejected without losing the sample chat", async ({
@@ -15,7 +14,7 @@ test("a malformed connection code is rejected without losing the sample chat", a
   await btn(page, "Create answer").click();
   await expect(page.getByRole("alert")).toBeVisible();
   await btn(page, "Leave live chat").click();
-  await expect(btn(page, "Menu")).toBeVisible();
+  await expect(btn(page, "Live chat")).toBeVisible();
 });
 test("two isolated devices exchange messages and media over a real peer connection", async ({
   page: a,

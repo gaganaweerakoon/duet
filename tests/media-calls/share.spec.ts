@@ -20,9 +20,11 @@ async function gallery(page: Page) {
 test("document and audio file retain downloads, captions and playback offline after reload", async ({
   page,
 }) => {
-  await tap(page, "Menu");
+  await tap(page, "Back to chats");
+  await tap(page, "Settings");
   await page.getByRole("switch", { name: "Simulate offline" }).tap();
-  await tap(page, "Close");
+  await tap(page, "Chats");
+  await tap(page, "Open chat with Mira");
   const buffer = Buffer.from("Trip to the beach");
   await tap(page, "Attach");
   await picker(page, "File", {
@@ -44,7 +46,7 @@ test("document and audio file retain downloads, captions and playback offline af
   // Chat stays mounted under the preview. A blob URL alone doesn't mean
   // the history traversal back to chat has finished.
   await expect(button(page, "Attach")).toBeVisible();
-  await page.waitForFunction(() => history.state?.level === 0);
+  await page.waitForFunction(() => history.state?.level === 1);
   await page.reload();
   await expect(page.locator(".message [aria-label=queued]")).toHaveCount(2);
   await button(page, "Play audio").last().tap();

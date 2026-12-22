@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { button, gesture, seed } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#chat");
   await expect(page.locator("#message")).toBeVisible();
 });
 

@@ -4,7 +4,7 @@ test("seek without replying and switch between two voice messages", async ({
   page,
 }) => {
   page.setDefaultTimeout(10000);
-  await page.goto("/");
+  await page.goto("/#chat");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("Attach").tap();
@@ -35,7 +35,7 @@ test("an unavailable recording cannot start playback or seek", async ({
   page,
 }) => {
   await page.route("**/shore.mp3", (route) => route.abort());
-  await page.goto("/");
+  await page.goto("/#chat");
   await expect(page.locator(".wave")).toContainText("Unavailable");
   await expect(page.getByRole("button", { name: "Play audio" })).toBeDisabled();
   await expect(page.getByRole("slider", { name: "Seek audio" })).toBeDisabled();
