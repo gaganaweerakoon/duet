@@ -57,6 +57,7 @@ export class Controller {
   private idle = 0;
   private items = new Map<string, Item>();
   private inboxError = false;
+  private cacheError = false;
   private channel?: BroadcastChannel;
   private api!: Requester;
   private version = 0;
@@ -146,6 +147,7 @@ export class Controller {
     this.after = this.idle = this.backoff = 0;
     this.name = this.other = "";
     this.inboxError = false;
+    this.cacheError = false;
     this.session = undefined;
     this.api = async () => {
       throw Error("Pair first.");
@@ -303,16 +305,18 @@ export class Controller {
     const current = this.version;
     try {
       await change(s, () => pending);
-      if (current !== this.version) return;
-      this.attach(pending);
       this.channel?.postMessage("changed");
-      await this.cycle();
-    } catch (e) {
-      if (current === this.version) {
-        this.patch({ error: describe(e) });
-        await this.restore();
-      }
+    } catch {
+      // Never fall back to flushing the old queue after the user revoked.
+      if (current === this.version)
+        this.patch({
+          error:
+            "Could not save the request. Keep this page open while reconnecting.",
+        });
     }
+    if (current !== this.version) return;
+    this.attach(pending);
+    await this.cycle();
   };
   private async erase(s: Saved, reason: string) {
     await change(s, () => undefined);
@@ -333,6 +337,8 @@ export class Controller {
       at = this.now(),
       version = this.version;
     const encoded = encode({ kind, data });
+    // Local rendering must use exactly the JSON that the partner receives.
+    data = JSON.parse(new TextDecoder().decode(encoded)).data;
     const box = await seal(
       s.key,
       "event:" + s.side + ":" + id + ":" + ttl,
@@ -522,7 +528,15 @@ export class Controller {
           packets.map((row) => this.incoming(local, row)),
         );
         signal.throwIfAborted();
-        await cache(local, packets);
+        // After a storage failure keep live delivery usable but freeze the
+        // persisted cursor. The next launch must fetch the entire gap.
+        if (!this.cacheError) {
+          try {
+            await cache(local, packets);
+          } catch {
+            this.cacheError = true;
+          }
+        }
         signal.throwIfAborted();
         for (const e of events) if (e) this.items.set(e.id, e);
         this.after = sync.rows.at(-1)!.seq;
@@ -532,7 +546,11 @@ export class Controller {
       this.patch({
         online: sync.online,
         connected: true,
-        error: this.inboxError ? "A damaged update was skipped." : "",
+        error: this.cacheError
+          ? "Could not cache updates. Free space and reopen Duet."
+          : this.inboxError
+            ? "A damaged update was skipped."
+            : "",
       });
       if (s.phase === "paired") await this.flush(s, api, signal);
       this.backoff = 0;

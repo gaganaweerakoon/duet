@@ -17,7 +17,7 @@ function signalingPlugin(): Plugin {
     const relay = createRelay();
     server.middlewares.use(relay.middleware);
     server.httpServer?.once("close", relay.close);
-    server.middlewares.use(signaling.middleware);
+    if (!paired) server.middlewares.use(signaling.middleware);
     server.httpServer?.once("close", signaling.close);
   }
   return {
@@ -57,6 +57,11 @@ function releaseAssets(): Plugin {
           });
         }
       }
+      this.emitFile({
+        type: "asset",
+        fileName: "duet-release.json",
+        source: JSON.stringify({ stage: 3, transport: "v3" }),
+      });
       const manifest = JSON.parse(
         readFileSync("public/manifest.webmanifest", "utf8"),
       );
@@ -70,6 +75,15 @@ function releaseAssets(): Plugin {
 }
 export default defineConfig({
   build: { copyPublicDir: !paired },
+  // The paired Worker supplies the call server list at runtime. Avoid
+  // contacting a second hard-coded STUN provider in the release.
+  define: paired
+    ? {
+        "import.meta.env.VITE_DUET_STUN_URL": JSON.stringify(
+          process.env.VITE_DUET_STUN_URL ?? "",
+        ),
+      }
+    : undefined,
   plugins: [react(), tailwind(), signalingPlugin(), paired && releaseAssets()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   preview: {

@@ -93,9 +93,20 @@ test("expiration, cancellation, single use and creation limit", async () => {
     tick(300001);
     expect((await join()).code).toBe(410);
     expect((await post("sync", a, { after: 0 })).code).toBe(410);
-    for (let i = 0; i < 12; i++) await create();
+    expect((await create()).code).toBe(409);
+    expect((await join()).code).toBe(410);
+    for (let i = 1; i < 12; i++) await create();
     expect((await create()).code).toBe(429);
-    expect((await post("unpair", a)).code).toBe(200);
+    expect((await post("unpair", a)).code).toBe(401);
+    const other = service();
+    try {
+      await other.create();
+      expect((await other.post("unpair", other.a)).code).toBe(200);
+      expect((await other.join()).code).toBe(410);
+      expect((await other.create()).code).toBe(409);
+    } finally {
+      other.db.sql.close();
+    }
     expect((await join()).code).toBe(410);
   } finally {
     db.sql.close();
