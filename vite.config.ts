@@ -74,7 +74,12 @@ function releaseAssets(): Plugin {
   };
 }
 export default defineConfig({
-  build: { copyPublicDir: !paired },
+  build: {
+    copyPublicDir: !paired,
+    // Ship one stylesheet. This keeps the paired code lazy without a second
+    // CSS dependency and competing preload/import requests on reconnect.
+    ...(paired ? { cssCodeSplit: false } : {}),
+  },
   plugins: [react(), tailwind(), signalingPlugin(), paired && releaseAssets()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   preview: {
