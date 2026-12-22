@@ -1,22 +1,14 @@
+import { integer, object, ink, type Ink } from "./ink";
+export * from "./ink";
 import { moods } from "../../../model";
 import { tracks } from "../../../experiences/tracks";
 
 export type Side = "a" | "b";
 export type Collection = "notes" | "plans";
-export const inks = [
-  "#006849",
-  "#102F29",
-  "#E06934",
-  "#C73872",
-  "#297DCC",
-  "#8866DD",
-];
 export const songs = tracks.map(({ title }) => title);
 export const textLimit = 1000;
-export const pointLimit = 400;
 export const snapshotLimit = 40 * 1024;
 export const bytes = (value: string) => new TextEncoder().encode(value).length;
-export type Ink = { color: number; width: number; points: number[] };
 export type Playback = { track: string; playing: boolean; seconds: number };
 type Content = { text: string; done: boolean };
 export type Snapshot = {
@@ -47,14 +39,6 @@ export type Operation = {
 export type Row = Content & { id: string };
 export type Line = Ink & { id: string; side: Side };
 
-export function object(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === "object" && !Array.isArray(v);
-}
-export function integer(v: unknown, max: number, min = 0): v is number {
-  return (
-    typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max
-  );
-}
 export function token(v: unknown): v is string {
   return typeof v === "string" && /^[0-9a-f-]{36}$/.test(v);
 }
@@ -66,18 +50,6 @@ function text(v: unknown): v is string {
 }
 function mood(v: unknown): v is string {
   return typeof v === "string" && (v === "" || moods.includes(v));
-}
-export function ink(v: unknown): v is Ink {
-  return (
-    object(v) &&
-    integer(v.color, inks.length - 1) &&
-    integer(v.width, 20, 2) &&
-    Array.isArray(v.points) &&
-    v.points.length >= 2 &&
-    v.points.length <= 2 * pointLimit &&
-    v.points.length % 2 === 0 &&
-    v.points.every((n) => integer(n, 1000))
-  );
 }
 export function validSnapshot(v: unknown): v is Snapshot {
   return (
