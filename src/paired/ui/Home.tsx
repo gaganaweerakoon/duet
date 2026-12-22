@@ -17,18 +17,39 @@ function stamp(at: number) {
     : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+// Pair replaces changed items and reuses the rest across ordered snapshots.
+// Cache only Chat's visibility decision, never the message or a copy of its data.
+const visible = new WeakMap<EventItem, boolean>();
+function isMessage(item: EventItem, preview: Features["preview"]) {
+  if (!preview || !["message", "file", "sticker"].includes(item.kind))
+    return false;
+  const cached = visible.get(item);
+  if (cached !== undefined) return cached;
+  const valid = !!preview([item]);
+  visible.set(item, valid);
+  return valid;
+}
+
 // Derive badges from actual read receipts, never from visiting a tab.
 export function inbox(events: EventItem[], preview?: Features["preview"]) {
   const pending = new Set<string>();
+  const tokens = new Set<string>();
   let latest: EventItem | undefined;
   const summary = preview?.(events);
   for (const item of events) {
     const d = item.data;
     if (!record(d)) continue;
-    if (
-      ["message", "file", "sticker"].includes(item.kind) &&
-      preview?.([item])
-    ) {
+    if (isMessage(item, preview)) {
+      // A scheduled send can be replayed under a new event ID. Match the
+      // chat timeline's author-scoped token before counting it again.
+      if (
+        typeof d.token === "string" &&
+        /^[a-zA-Z0-9_.:-]{1,180}$/.test(d.token)
+      ) {
+        const token = item.own + ":" + d.token;
+        if (tokens.has(token)) continue;
+        tokens.add(token);
+      }
       if (!item.own && !item.failed) pending.add(item.id);
       latest = item;
     }
