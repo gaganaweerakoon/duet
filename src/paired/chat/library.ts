@@ -13,7 +13,9 @@ export type Sticker = {
   recent: number;
 };
 type Directory = FileSystemDirectoryHandle & {
-  entries(): AsyncIterableIterator<[string,FileSystemFileHandle|FileSystemDirectoryHandle]>;
+  entries(): AsyncIterableIterator<
+    [string, FileSystemFileHandle | FileSystemDirectoryHandle]
+  >;
   queryPermission: (opt: { mode: "read" }) => Promise<PermissionState>;
   requestPermission: (opt: { mode: "read" }) => Promise<PermissionState>;
 };

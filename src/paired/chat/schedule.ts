@@ -11,6 +11,7 @@ type Job = {
   failed?: boolean;
 };
 const changes = new EventTarget();
+const mounted = new Set<string>();
 let db: ReturnType<typeof createStore> | undefined;
 const store = () => (db ??= createStore("duet-chat-queue-v3", "scheduled"));
 const jobs = (v: unknown): Job[] =>
@@ -105,7 +106,19 @@ export function useDispatcher(pair: Pair) {
         Promise.all(all.filter((k) => k !== key).map((k) => del(k, store()))),
       )
       .catch(() => {});
-    if (pair.unpairPending) void del(key, store()).catch(() => {});
+    if (pair.unpairPending) {
+      void del(key, store()).catch(() => {});
+      return;
+    }
+    // Shell keeps Calls mounted across routes and drops it on revocation.
+    // Page reload itself does not unmount React. Ignore strict-mode remounts.
+    mounted.add(key);
+    return () => {
+      mounted.delete(key);
+      queueMicrotask(() => {
+        if (!mounted.has(key)) void del(key, store()).catch(() => {});
+      });
+    };
   }, [key, pair.unpairPending]);
   useEffect(() => {
     if (!key || !items.length || pair.unpairPending) return;
@@ -142,7 +155,7 @@ export function useDispatcher(pair: Pair) {
             return { ...j, lease: now + 30000 };
           }),
         );
-        if (!acquired) return;
+        if (!acquired || !mounted.has(key)) return;
         const current = latest.current;
         if (
           current.pairId !== key ||

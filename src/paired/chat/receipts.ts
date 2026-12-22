@@ -45,7 +45,9 @@ export function useReceipts(
         read &&
         (document.visibilityState !== "visible" ||
           !document.hasFocus() ||
-          document.querySelector('[aria-modal="true"],dialog[open]'))
+          document.querySelector(
+            '[aria-modal="true"],dialog[open]:not(.dc-mini)',
+          ))
       )
         return;
       const now = Date.now();
