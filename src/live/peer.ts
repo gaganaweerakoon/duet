@@ -1,3 +1,6 @@
+import { Exchange } from "./features/media/exchange";
+import { CallQuality } from "./features/media/quality";
+
 // A one-use offer/answer exchange. Only WebRTC sees the media and messages.
 // No ICE servers are contacted. Devices need a direct network path.
 type Role = "offer" | "answer";
@@ -71,6 +74,11 @@ export class Peer {
     negotiated: true,
     id: 0,
     ordered: true,
+  });
+  readonly quality = new CallQuality();
+  readonly transfers = new Exchange(this.pc, () => {
+    const call = this.quality.snapshot();
+    return !call.active ? 0 : call.constrained ? 400 : 100;
   });
   readonly remote = new MediaStream();
   private key = crypto.randomUUID() as string;
@@ -186,21 +194,40 @@ export class Peer {
     }
   }
   async startMedia(video: boolean) {
-    const ticket = ++this.mediaRequest;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true },
-      video: video
-        ? {
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-            facingMode: "user",
-            frameRate: { ideal: 24, max: 30 },
-          }
-        : false,
-    });
+    if (this.closed) return;
+    this.stopMedia();
+    const ticket = this.mediaRequest;
+    this.quality.begin(video);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+        video: video
+          ? {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              facingMode: "user",
+              frameRate: { ideal: 24, max: 30 },
+            }
+          : false,
+      });
+    } catch (e) {
+      // A denial from a dismissed prompt must not end a later call.
+      if (ticket !== this.mediaRequest || this.closed) return;
+      this.quality.stop();
+      throw e;
+    }
     if (ticket !== this.mediaRequest || this.closed) {
       stream.getTracks().forEach((t) => t.stop());
       return;
+    }
+    if (
+      !stream.getAudioTracks().some((t) => t.readyState === "live") ||
+      (video && !stream.getVideoTracks().some((t) => t.readyState === "live"))
+    ) {
+      stream.getTracks().forEach((t) => t.stop());
+      this.quality.stop();
+      throw Error("Requested media device unavailable");
     }
     this.local = stream;
     return stream;
@@ -218,24 +245,38 @@ export class Peer {
           return tr.sender.replaceTrack(t);
         }),
       );
-      return this.local === stream;
+      if (this.local !== stream || this.closed) return false;
+      const sender = this.pc
+        .getSenders()
+        .find((s) => s.track?.kind === "video");
+      if (sender) this.quality.monitor(sender);
+      return true;
     } catch (e) {
+      if (this.local !== stream || this.closed) return false;
       this.stopMedia();
       throw e;
     }
   }
   stopMedia() {
     this.mediaRequest++;
+    this.quality.stop();
     this.local?.getTracks().forEach((t) => t.stop());
     this.local = undefined;
+    // Queue detachment even while replaceTrack(stream) is still pending.
+    // Stop the actual devices synchronously, including when signaling closes.
     for (const t of this.pc.getTransceivers())
-      if (t.sender.track) void t.sender.replaceTrack(null).catch(() => {});
+      void t.sender.replaceTrack(null).catch(() => {});
   }
   close() {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.timer);
     this.stopMedia();
+    this.transfers.close();
+    this.remote.getTracks().forEach((t) => {
+      t.stop();
+      this.remote.removeTrack(t);
+    });
     this.send({ kind: "leave" });
     this.channel.close();
     this.pc.close();
