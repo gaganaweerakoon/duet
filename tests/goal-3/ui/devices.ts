@@ -6,6 +6,7 @@ async function launch(
   browser: Browser,
   baseURL: string | undefined,
   width = 360,
+  rtc = false,
 ) {
   const page = await browser.newPage({
     baseURL,
@@ -14,17 +15,18 @@ async function launch(
     hasTouch: true,
   });
   page.setDefaultTimeout(12000);
-  await page.addInitScript(() => {
-    Object.defineProperty(window, "RTCPeerConnection", {
-      value: undefined,
-      configurable: true,
+  if (!rtc)
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "RTCPeerConnection", {
+        value: undefined,
+        configurable: true,
+      });
     });
-  });
   return page;
 }
-async function start(browser: Browser, baseURL?: string) {
-  const a = await launch(browser, baseURL, 320),
-    b = await launch(browser, baseURL, 412);
+async function start(browser: Browser, baseURL?: string, rtc = false) {
+  const a = await launch(browser, baseURL, 320, rtc),
+    b = await launch(browser, baseURL, 412, rtc);
   try {
     await a.goto("/");
     await a.getByLabel("Your name").fill("River");
@@ -55,6 +57,9 @@ async function start(browser: Browser, baseURL?: string) {
 async function message(p: Page, value: string) {
   await p.getByRole("textbox", { name: "Message", exact: true }).fill(value);
   await tap(p, "Send");
+  await expect(
+    p.getByRole("textbox", { name: "Message", exact: true }),
+  ).toHaveValue("");
 }
 
 export { button, tap, launch, start, message };

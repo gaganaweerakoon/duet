@@ -105,6 +105,16 @@ function Paired({
     document.addEventListener("visibilitychange", view);
     return () => document.removeEventListener("visibilitychange", view);
   }, []);
+  // A native incoming call takes priority over a pending confirmation.
+  // Back out of the destructive prompt before the person answers.
+  useEffect(() => {
+    if (route !== "Unpair" || working) return;
+    const ring = (e: Event) => {
+      if ((e as CustomEvent).detail?.active) back();
+    };
+    window.addEventListener("duet:call", ring);
+    return () => window.removeEventListener("duet:call", ring);
+  }, [route, working, back]);
   const chat = screen === "Chat";
   const contact = chat || screen === "Calls";
   const partner = person(pair, false),

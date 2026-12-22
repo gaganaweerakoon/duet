@@ -35,6 +35,7 @@ export function inbox(events: EventItem[], preview?: Features["preview"]) {
     if (
       item.kind === "receipt" &&
       item.own &&
+      !item.failed &&
       d.state === "read" &&
       Array.isArray(d.ids) &&
       d.ids.length <= 64
@@ -79,19 +80,23 @@ export function Thread({
   return (
     <>
       {!calls && <h2>Chats</h2>}
-      <button
-        data-return="partner-chat"
-        className="d-row d-thread"
-        onClick={open}
-        aria-label={"Chat with " + partner.name}
-        aria-describedby="duet-preview"
-      >
+      <div className="d-row d-thread">
         <span className="d-face">
           <Avatar user={partner} />
           {mood}
         </span>
         <span className="d-grow">
-          <strong dir="auto">{partner.name}</strong>
+          <button
+            data-return="partner-chat"
+            className="d-open"
+            onClick={open}
+            aria-describedby="duet-preview"
+          >
+            <strong>
+              <span className="sr-only">Chat with </span>
+              <bdi>{partner.name}</bdi>
+            </strong>
+          </button>
           <span id="duet-preview" className="d-snippet" dir="auto">
             {calls ? presence : snippet || "Start your conversation"}
             {!calls && unread > 0 && (
@@ -111,7 +116,7 @@ export function Thread({
         ) : (
           <ChevronRight size={18} />
         )}
-      </button>
+      </div>
       {calls ? (
         <History events={pair.events} />
       ) : (

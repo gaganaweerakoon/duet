@@ -712,3 +712,35 @@
     max-width: 52ch;
   }
 }
+
+/* Keep the hit area across the whole row while exposing the preview as
+   a description and the partner mood as its own labelled image. */
+.d-thread {
+  position: relative;
+}
+.d-open {
+  display: block;
+  width: 100%;
+  text-align: start;
+}
+.d-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.d-thread:has(.d-open:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.d-app .d-open:focus-visible {
+  outline: none;
+}
+
+/* A native modal is above Radix's portal. Radix disables body input, so
+   allow the browser's topmost dialog to receive its own touches. */
+body:has(.d-app) dialog:modal {
+  pointer-events: auto;
+}
+body:has(.d-app) :is([data-slot="sheet-overlay"], [data-slot="sheet-content"]) {
+  z-index: 1100;
+}
