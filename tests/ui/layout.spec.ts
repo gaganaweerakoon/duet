@@ -60,12 +60,12 @@ for (const [theme, width, height] of [
     async ({ page }) => {
       page.setDefaultTimeout(10000);
       await page.setViewportSize({ width, height });
-      await page.goto("/");
+      await page.goto("/#chat");
       const tap = (name: string | RegExp) =>
         page
           .getByRole("button", { name, exact: typeof name === "string" })
           .tap();
-      await tap("Menu");
+      await tap("Back to chats");
       await tap("Settings");
       await tap(/Appearance/);
       await tap(theme);
@@ -84,6 +84,7 @@ for (const [theme, width, height] of [
       }
       await page.goBack();
       await page.goBack();
+      await tap("Open chat with Mira");
       await expect(page.getByLabel("Message", { exact: true })).toBeEnabled();
       await checkWidth(page);
     },
@@ -96,7 +97,7 @@ test("keyboard viewport, landscape sheets, focus trap and one Escape per screen"
   page.setDefaultTimeout(10000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto("/");
+  await page.goto("/#chat");
   const draft = page.getByLabel("Message", { exact: true });
   await draft.fill("first\nsecond\nthird\nfourth\nfifth\nsixth");
   await page.setViewportSize({ width: 320, height: 340 });
@@ -113,9 +114,7 @@ test("keyboard viewport, landscape sheets, focus trap and one Escape per screen"
   await page.keyboard.press("Tab");
   await expect(button("Close")).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(
-    page.getByRole("switch", { name: "Simulate offline" }),
-  ).toBeFocused();
+  await expect(button(/Scheduled messages/)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(button("Menu")).toBeFocused();
   await page.setViewportSize({ width: 760, height: 360 });
@@ -127,7 +126,7 @@ test("keyboard viewport, landscape sheets, focus trap and one Escape per screen"
   await expect(page.getByLabel("Date and time")).toBeInViewport();
   await page.goBack();
   await expect(draft).toHaveValue(/sixth/);
-  await button("Menu").tap();
+  await button("Back to chats").tap();
   await button("Settings").tap();
   await button("Reset prototype").tap();
   await checkWidth(page);

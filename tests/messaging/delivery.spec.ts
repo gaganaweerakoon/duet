@@ -2,15 +2,17 @@ import { test, expect, type Page } from "@playwright/test";
 import { button, seed } from "./helpers";
 
 async function offline(p: Page) {
-  await button(p, "Menu").tap();
+  await button(p, "Back to chats").tap();
+  await button(p, "Settings").tap();
   await p.getByRole("switch", { name: "Simulate offline" }).tap();
-  await button(p, "Close").tap();
+  await button(p, "Chats").tap();
+  await button(p, "Open chat with Mira").tap();
   await expect(button(p, /Tap to reconnect/)).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install();
-  await page.goto("/");
+  await page.goto("/#chat");
   await expect(page.locator("#message")).toBeVisible();
 });
 
@@ -57,7 +59,7 @@ test("overdue schedule is moved to history once on reopening", async ({
   await expect(item).toHaveCount(0);
   await p.goto("about:blank");
   await p.clock.fastForward(3_700_000);
-  await p.goto("/");
+  await p.goto("/#chat");
   await expect(item).toHaveCount(1);
   await p.reload();
   await p.clock.fastForward(5_000);
@@ -81,7 +83,7 @@ test("reset cancels pending replies, queued messages and schedules", async ({
   await offline(p);
   await p.locator("#message").fill("Unsent");
   await button(p, "Send").tap();
-  await button(p, "Menu").tap();
+  await button(p, "Back to chats").tap();
   await button(p, "Settings").tap();
   await button(p, "Reset prototype").tap();
   await button(p, "Reset prototype").tap();

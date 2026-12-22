@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { button, gesture, seed } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#chat");
   await expect(page.locator("#message")).toBeVisible();
 });
 
@@ -120,6 +120,7 @@ test("keyboard actions and edits stay stable during a simulated response", async
   await field.press("Control+Enter");
   const row = p.locator(".message").filter({ hasText: "Hi there" });
   await row.locator(".bubble").press("Space");
+  await button(p, "More reactions").press("Enter");
   await button(p, "React 🥰").press("Enter");
   await expect(row.locator(".reaction")).toHaveText("🥰");
   await row.locator(".bubble").press("Enter");

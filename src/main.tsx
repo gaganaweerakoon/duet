@@ -2,6 +2,9 @@ import { createRoot } from "react-dom/client";
 import { useState, useEffect } from "react";
 import { Toaster } from "sonner";
 import { Provider, useDuet } from "./model";
+import { Live } from "./live/Live";
+import { wallpaperStyle } from "./ui/wallpaper";
+import { Inbox } from "./ui/Inbox";
 import { Chat } from "./Chat";
 import {
   Profile,
@@ -14,13 +17,15 @@ import {
   Popups,
 } from "./More";
 import { Attach, Gallery, Preview, Record, Viewer } from "./Media";
-import { Us, MusicRoom, Notes, Drawing, Mood, Affection } from "./Us";
+import { Us, MusicRoom, Notes, Drawing, Mood } from "./Us";
 import { Call, Calls } from "./Calls";
 import { useBubblePan, useOverlayFocus, useViewport } from "./ui/navigation";
 import { InstallProvider } from "./ui/Install";
 import "./index.css";
+import "./ui/compact.css";
 const views: Record<string, React.ComponentType> = {
   menu: Menu,
+  live: Live,
   search: SearchPanel,
   settings: SettingsPanel,
   profile: Profile,
@@ -45,7 +50,7 @@ const views: Record<string, React.ComponentType> = {
   gallery: Gallery,
   viewer: Viewer,
   us: Us,
-  affection: Affection,
+
   mood: Mood,
   notes: Notes,
   list: Notes,
@@ -54,7 +59,7 @@ const views: Record<string, React.ComponentType> = {
   calls: Calls,
 };
 function App() {
-  const { view, db, back, call } = useDuet();
+  const { view, db, back, call, root } = useDuet();
   const [mini, miniaturize] = useState(false);
   const Overlay = views[view.name];
   useViewport();
@@ -85,9 +90,19 @@ function App() {
           alt="Duet"
         />
       </div>
-      <div className="app" data-mini={mini}>
+      <div
+        className="app"
+        data-mini={mini}
+        style={
+          {
+            "--live-wall": wallpaperStyle(db.wall).backgroundImage ?? "none",
+            "--live-size": wallpaperStyle(db.wall).backgroundSize ?? "cover",
+          } as React.CSSProperties
+        }
+      >
         <Chat mini={mini && view.name === "call"} />
-        {["affection", "mood"].includes(view.name) && (
+        {(root === "inbox" || root === "schedule") && <Inbox />}
+        {view.name === "mood" && (
           <div inert aria-hidden="true">
             <Us />
           </div>

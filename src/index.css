@@ -244,10 +244,6 @@
   margin-top: 2px;
   font-size: 12.5px;
 }
-.chatbar [aria-live]::after {
-  content: " · Demo";
-  color: var(--muted-foreground);
-}
 .chatbar .tap svg.lucide {
   width: 21px;
   height: 21px;

@@ -7,6 +7,7 @@ export const tap = (page: Page, name: string | RegExp) =>
   button(page, name).tap();
 
 export async function openUs(page: Page) {
+  if (page.url().endsWith("#chat")) await tap(page, "Back to chats");
   await tap(page, "Us");
   await expect(
     page.getByRole("heading", { name: "Us", exact: true }),

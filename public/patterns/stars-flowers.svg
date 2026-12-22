@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 184" fill="none" stroke="#58977e" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.35" stroke-opacity=".24">
+ <defs>
+  <g id="d" opacity=".85"><g stroke="none"><path fill="#ff91b8" d="M0-3C-10-12-2-15 0-12C2-15 10-12 0-3Z" id="petal"/><use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(216)"/><use href="#petal" transform="rotate(288)"/><circle r="5" fill="#ff91b8"/><circle r="3.3" fill="#ed568d"/><circle r="2" fill="#ffe48a"/></g></g><g id="s" opacity=".92"><path d="M0-10 3-3.6 10-3 4.7 1.7 6.2 9 0 5.4-6.2 9-4.7 1.7-10-3-3-3.6Z" fill="#ffcf48" stroke="#e7a535" stroke-width="1.1" stroke-linejoin="round" stroke-opacity="1"/></g>
+  <path id="b" d="M0-5 1.5-1.5 5 0 1.5 1.5 0 5-1.5 1.5-5 0-1.5-1.5Z"/>
+  <g id="t">
+   <path d="M0 15Q2 7 0 2M0 12Q-9 12-9 5Q-3 5 0 12ZM1 9Q7 8 8 3Q3 3 1 9ZM0 2Q-8 2-7-10L-3-7 0-13 3-7 7-10Q8 2 0 2Z"/>
+  </g>
+ </defs>
+ <use href="#d" transform="translate(22 24) rotate(-20) scale(1.15)"/>
+ <use href="#s" transform="translate(69 13) scale(.75)"/>
+ <use href="#b" transform="translate(120 39)"/>
+ <use href="#t" transform="translate(151 23) rotate(31) scale(.9)"/>
+ <use href="#s" transform="translate(38 74) rotate(-12) scale(1.1)"/>
+ <use href="#b" transform="translate(49 65) scale(.65)"/>
+ <use href="#d" transform="translate(86 60) rotate(22) scale(.88)"/>
+ <use href="#s" transform="translate(144 74) rotate(14)"/>
+ <use href="#b" transform="translate(14 121) scale(.8)"/>
+ <use href="#t" transform="translate(61 117) rotate(-24)"/>
+ <use href="#s" transform="translate(104 99) scale(.8)"/>
+ <use href="#d" transform="translate(150 132) rotate(-32) scale(1.15)"/>
+ <use href="#s" transform="translate(32 157) rotate(12)"/>
+ <use href="#d" transform="translate(97 154) scale(.8)"/>
+ <use href="#b" transform="translate(127 174) scale(.68)"/>
+ <path d="M56 37v6m-3-3h6m48 86v6m-3-3h6m60-77v6m-3-3h6M20 93v6m-3-3h6M71 167v6m-3-3h6"/>
+ <path d="M9 60h.1M99 21h.1M128 13h.1M70 88h.1M117 65h.1M163 93h.1M37 126h.1M7 166h.1M80 138h.1M162 167h.1" stroke-width="2.7"/>
+ <circle cx="131" cy="105" r="2"/><circle cx="49" cy="181" r="1.7"/><circle cx="171" cy="110" r="1.6"/>
+</svg>

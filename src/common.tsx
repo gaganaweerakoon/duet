@@ -16,6 +16,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useDuet, useSrc } from "./model";
+import { NavigationBar } from "./ui/NavigationBar";
 import { AudioWave } from "./ui/AudioWave";
 
 export function IconButton({
@@ -72,6 +73,7 @@ export function Page({
         {right}
       </header>
       <div className={cn("scroll-pane", bodyClass)}>{children}</div>
+      <NavigationBar />
     </section>
   );
 }
