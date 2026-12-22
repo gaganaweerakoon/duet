@@ -234,3 +234,17 @@ test("invalid origins, oversized and malformed data fail closed, and limits rese
   advance(60000);
   expect((await post("create", {})).status).toBe(400);
 });
+
+test("all requests share a bounded per-minute budget", async ({
+  service: { origin, advance },
+}) => {
+  const health = async () => {
+    const r = await fetch(origin + "/api/pair/health");
+    await r.arrayBuffer();
+    return r.status;
+  };
+  for (let i = 0; i < 180; i++) expect(await health()).toBe(200);
+  expect(await health()).toBe(429);
+  advance(60000);
+  expect(await health()).toBe(200);
+});

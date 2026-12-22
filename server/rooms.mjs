@@ -71,8 +71,7 @@ export function createRooms({ now = Date.now, capacity = 128 } = {}) {
     invitations.delete(room.invite);
     if (room.joiner) joiners.delete(room.joiner);
   }
-  function expire() {
-    const time = now();
+  function expire(time = now()) {
     for (const room of creators.values()) {
       if (room.deadline <= time) remove(room);
     }
@@ -92,7 +91,8 @@ export function createRooms({ now = Date.now, capacity = 128 } = {}) {
           (name) => Object.hasOwn(data, name) && typeof data[name] === "string",
         ),
     );
-    expire();
+    const time = now();
+    expire(time);
     switch (action) {
       case "create": {
         check(creators.size < capacity, 503);
@@ -121,7 +121,7 @@ export function createRooms({ now = Date.now, capacity = 128 } = {}) {
         joiners.set(joiner, room);
         const offer = room.offer;
         delete room.offer;
-        return { joiner, offer, remaining: room.deadline - now() };
+        return { joiner, offer, remaining: room.deadline - time };
       }
       case "answer": {
         check(secret.test(data.joiner), 403);
@@ -137,7 +137,6 @@ export function createRooms({ now = Date.now, capacity = 128 } = {}) {
         check(secret.test(data.creator), 403);
         const room = creators.get(data.creator);
         check(room, 410);
-        const time = now();
         check(time >= room.nextPoll, 429);
         room.nextPoll = time + POLL_INTERVAL;
         if (room.answer) {

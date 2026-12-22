@@ -204,3 +204,74 @@ test("outage and missing middleware leave manual two-way pairing available", asy
     await b.close();
   }
 });
+
+test("clipboard denial keeps the whole code selectable on a narrow touch screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await enter(page);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async () => {
+          throw new DOMException("Denied", "NotAllowedError");
+        },
+      },
+    });
+  });
+  const invite = await create(page);
+  await tap(page, "Copy code");
+  await expect(page.getByText("Select and copy the code above.")).toBeVisible();
+  const code = page.getByLabel("Your quick invite");
+  await code.tap();
+  expect(
+    await code.evaluate(
+      (el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart,
+    ),
+  ).toBe(invite.length);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await tap(page, "Cancel pairing");
+});
+
+test("a joiner can withdraw an answer before pickup and both can start over", async ({
+  page: a,
+  browser,
+  baseURL,
+}) => {
+  const b = await device(browser, baseURL);
+  try {
+    await Promise.all([enter(a), enter(b)]);
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    await a.route(
+      "**/api/pair/poll",
+      async (r) => {
+        await paused;
+        await r.continue();
+      },
+      { times: 1 },
+    );
+    const invite = await create(a);
+    await paste(b, " " + invite.slice(0, 20) + "\n" + invite.slice(20));
+    const answered = b.waitForResponse("**/api/pair/answer");
+    await tap(b, "Join");
+    expect((await answered).ok()).toBe(true);
+    const canceled = b.waitForResponse("**/api/pair/cancel");
+    await tap(b, "Cancel pairing");
+    expect((await canceled).ok()).toBe(true);
+    resume();
+    await expect(a.getByRole("alert")).toContainText("canceled");
+    await paste(a, await create(b));
+    await tap(a, "Join");
+    await connected(a, b);
+    await send(a, b, "New invitation");
+  } finally {
+    await b.close();
+  }
+});
