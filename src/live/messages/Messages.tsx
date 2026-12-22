@@ -129,15 +129,27 @@ export function Messages({
     const last = waiting.current;
     if (!last) return;
     const row = rows.find((r) => r.id === last.id);
-    if (row?.status === "failed" && !draft && !edit) {
-      write(last.text);
+    if (!row) {
       waiting.current = undefined;
+      return;
     }
-    if (row?.status === "delivered" || row?.status === "read")
-      waiting.current = undefined;
+    if (row.status === "failed" && !draft && !edit) write(last.text);
+    if (
+      row.status === "sent" ||
+      row.status === "delivered" ||
+      row.status === "read"
+    ) {
+      if (draft === last.text) {
+        write("");
+        quote("");
+        typing(false);
+        if (chat.warning.startsWith("Queued.")) chat.report("");
+      }
+      if (row.status !== "sent") waiting.current = undefined;
+    }
   });
   function submit(due = 0) {
-    if (!text.trim()) return;
+    if (!text.trim() || chat.mode === "checking") return;
     if (edit) {
       if (chat.change(edit.id, { kind: "edit", text: text.trim() }))
         change(undefined);
@@ -149,7 +161,7 @@ export function Messages({
       );
       if (existing && !due) chat.retry(existing);
       else if (!chat.post(draft, reply || undefined, due)) return;
-      const job = jobs.at(-1);
+      const job = existing && !due ? existing : jobs.at(-1);
       if (!due && job) {
         waiting.current = { id: job.op.id, text: draft };
         if (!job.sent) {
@@ -166,7 +178,7 @@ export function Messages({
     close();
   }
   function jobControls(thread: Data, job: Job) {
-    const current = thread === chat.thread;
+    const current = thread === chat.thread && open;
     return (
       <div key={job.op.id} className="grid gap-2 border-t pt-3">
         <p className="line-clamp-3 break-all">{pendingText(job)}</p>
@@ -186,7 +198,7 @@ export function Messages({
             Stopping retries cannot recall a copy already sent.
           </p>
         )}
-        {current && open && !job.due && (
+        {current && (!job.due || job.failed) && (
           <Button onClick={() => chat.retry(job)}>Retry now</Button>
         )}
         {!current && job.op.kind === "post" && (
@@ -327,7 +339,10 @@ export function Messages({
                 onChange={(e) => {
                   const value = e.target.value;
                   if (edit) change({ ...edit, text: value });
-                  else write(value);
+                  else {
+                    waiting.current = undefined;
+                    write(value);
+                  }
                   typing(!!value);
                 }}
                 onKeyDown={(e) => {
@@ -353,7 +368,7 @@ export function Messages({
         </>
       ) : (
         <div className="px-4 pb-2">
-          {storageInfo}
+          {!view && storageInfo}
           <Button variant="outline" onClick={() => show("history")}>
             Local history{pending ? " · " + pending + " pending" : ""}
           </Button>
@@ -368,7 +383,7 @@ export function Messages({
         >
           <DialogContent
             aria-describedby={undefined}
-            className="max-h-[85dvh] overflow-auto bg-card gap-3 break-words"
+            className="max-h-[min(85dvh,var(--app-height))] overflow-auto bg-card gap-3 break-words"
           >
             <DialogHeader>
               <DialogTitle>{titles[view]}</DialogTitle>
@@ -412,9 +427,9 @@ export function Messages({
               <>
                 {storageInfo}
                 <p className="caption">
-                  Optional, unencrypted storage in this browser. Each new
-                  session starts private to this tab. Only a selected pending
-                  send can resume after both people agree.
+                  Saving is optional and unencrypted. New sessions start without
+                  saving. Only selected pending texts can resume after both
+                  people agree. Limit of 500 messages and 32 pending items.
                 </p>
                 {open &&
                   (chat.keeping ? (

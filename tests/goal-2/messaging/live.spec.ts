@@ -152,3 +152,98 @@ test("malformed frames, unauthorized edits, stale updates and duplicate deletes 
     "Still here",
   ]);
 });
+
+test("concurrent pin choices and two pending edits converge despite reversed ACKs", async ({
+  peers: [a, b],
+}) => {
+  await observe(b);
+  await pair(a, b);
+  await send(a, "Original text");
+  await send(b, "Other message");
+  for (const p of [a, b])
+    await expect(log(p).getByText(/Delivered/)).toBeVisible();
+  await Promise.all([
+    action(a, "Original text", "Pin"),
+    action(b, "Other message", "Pin"),
+  ]);
+  await expect(button(a, "Jump to pinned message")).toBeVisible();
+  await expect(button(b, "Jump to pinned message")).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        (await button(a, "Jump to pinned message").textContent()) ===
+        (await button(b, "Jump to pinned message").textContent()),
+    )
+    .toBe(true);
+  await b.evaluate(() => (window.wire.hold = ["ack"]));
+  for (const next of ["First edit", "Second edit"]) {
+    await action(a, "Original text", "Edit");
+    await field(a).fill(next);
+    await click(a, "Save live edit");
+    await expect(bubble(b, next)).toBeVisible();
+  }
+  await b.evaluate(() => window.wire.release(true));
+  await expect(bubble(a, "Second edit")).toBeVisible();
+  await expect(log(a).locator(".body-text")).toHaveText(
+    await log(b).locator(".body-text").allTextContents(),
+  );
+});
+
+test("only safe external links are actionable, with no automatic requests", async ({
+  peers: [a, b],
+}) => {
+  const external: string[] = [];
+  await pair(a, b);
+  for (const p of [a, b])
+    await p.route("https://**/*", (r) => {
+      external.push(r.request().resourceType());
+      return r.abort();
+    });
+  await send(
+    a,
+    "https://example.org/safe https://ignored@invalid.example/path javascript:alert(0) https://[bad",
+  );
+  await expect(log(b).getByRole("link")).toHaveCount(1);
+  await expect(log(b).getByRole("link")).toHaveAttribute(
+    "href",
+    "https://example.org/safe",
+  );
+  await expect(log(b).getByRole("link")).toHaveAttribute("rel", /noreferrer/);
+  await send(b, "x".repeat(4000));
+  await expect(log(a).locator(".body-text").last()).toHaveText(
+    "x".repeat(4000),
+  );
+  expect(await log(b).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
+  expect(external).toEqual([]);
+});
+
+test("channel-0-only peer retains two-way text, typing and delivered without extension actions", async ({
+  peers: [a, b],
+}) => {
+  await b.evaluate(() => {
+    const original = RTCPeerConnection.prototype.createDataChannel;
+    RTCPeerConnection.prototype.createDataChannel = function (label, options) {
+      if (options?.id === 2)
+        throw new DOMException("No messaging extension", "NotSupportedError");
+      return original.call(this, label, options);
+    };
+  });
+  await pair(a, b);
+  await expect(a.getByText(/Basic text and calls only/)).toBeVisible();
+  for (const [from, to, msg] of [
+    [a, b, "To legacy"],
+    [b, a, "To extended"],
+  ] as const) {
+    await field(from).fill(msg);
+    await expect(to.getByText("Typing…")).toBeVisible();
+    await click(from, "Send live message");
+    await expect(bubble(from, msg)).toContainText("Delivered");
+    await expect(log(to).getByText(msg)).toHaveCount(1);
+    await expect(bubble(from, msg)).not.toContainText("Read");
+  }
+  await field(a).fill("Checking actions");
+  await click(a, "Live message tools");
+  await expect(button(a, "Schedule message")).toBeDisabled();
+});

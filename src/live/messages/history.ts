@@ -1,5 +1,5 @@
 import { createStore, get, update } from "idb-keyval";
-import { MAX_ROWS, uid, type Thread } from "./protocol";
+import { MAX_QUEUE, MAX_ROWS, uid, type Thread } from "./protocol";
 
 const store = createStore("duet-live-v1", "local");
 const key = "conversations";
@@ -36,6 +36,9 @@ export class History {
   }
   get available() {
     return !this.loading && !this.blocked;
+  }
+  get jobs() {
+    return this.threads.reduce((n, t) => n + t.jobs.length, 0);
   }
   get count() {
     return this.threads.reduce((n, t) => n + t.rows.length, 0);
@@ -77,8 +80,13 @@ export class History {
     }
   }
   enable(thread: Thread) {
-    if (!this.available || this.count + thread.rows.length > MAX_ROWS)
+    if (
+      !this.available ||
+      this.count + thread.rows.length > MAX_ROWS ||
+      this.jobs + thread.jobs.length > MAX_QUEUE
+    )
       return false;
+    this.threads = this.threads.filter((t) => t.rows.length || t.jobs.length);
     this.threads.push(thread);
     void this.save();
     return true;

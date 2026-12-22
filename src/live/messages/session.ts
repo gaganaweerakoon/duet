@@ -37,8 +37,7 @@ export class Conversation {
   private timer = 0;
   private incomingTimer = 0;
   private outgoingTimer = 0;
-  private tickPending = false;
-  private isActive = true;
+  private consentIds = new Set<string>();
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -57,7 +56,8 @@ export class Conversation {
   }
   get archived() {
     return this.history.threads.filter(
-      (t) => t !== this.thread && (t.rows.length || t.jobs.length),
+      (t) =>
+        (!this.online || t !== this.thread) && (t.rows.length || t.jobs.length),
     );
   }
   get connected() {
@@ -113,11 +113,14 @@ export class Conversation {
     this.channel = undefined;
     this.peer = undefined;
     this.seen.clear();
+    this.consentIds.clear();
     window.clearTimeout(this.timer);
     this.resetConsent();
     this.notify();
   }
   clear() {
+    if (this.request) this.withdraw();
+    if (this.incoming) this.answer(false);
     this.resetConsent();
     window.clearTimeout(this.timer);
     // Keep only session IDs in the deduplication map until disconnect.
@@ -132,7 +135,9 @@ export class Conversation {
     );
   }
   private queue(op: Operation, due = 0, basic = false) {
-    if (this.thread.jobs.length >= MAX_QUEUE)
+    if (
+      (this.keeping ? this.history.jobs : this.thread.jobs.length) >= MAX_QUEUE
+    )
       return this.report("Outbox full. Cancel or finish pending sends first.");
     if (op.kind === "post") {
       if (!this.room())
@@ -157,7 +162,7 @@ export class Conversation {
   }
   post(text: string, reply?: string, due = 0) {
     if (!validText(text)) return this.report("Enter 1–4,000 characters.");
-    if (due && (!Number.isFinite(due) || due <= Date.now()))
+    if (!Number.isFinite(due) || (due !== 0 && due <= Date.now()))
       return this.report("Choose a future time.");
     const basic = this.mode !== "ready";
     if (basic && (reply || due))
@@ -224,6 +229,8 @@ export class Conversation {
   }
   cancel(thread: Thread, job: Job) {
     if (this.request?.job === job) this.withdraw();
+    if (thread === this.thread && job.op.kind === "post" && job.op.permit)
+      this.channel?.send({ kind: "withdraw", id: job.op.permit });
     thread.jobs = thread.jobs.filter((j) => j !== job);
     if (job.op.kind === "post") {
       const row = thread.rows.find((r) => r.id === job.op.id);
@@ -328,9 +335,11 @@ export class Conversation {
       return;
     }
     const existing = this.row(f.id);
+    if (this.seen.has(f.id) && !existing) return;
     if (existing?.own || (existing && !existing.basic)) return;
     if (!existing) {
-      if (!this.room()) return;
+      if (!this.room() || this.seen.size >= 4096) return;
+      this.seen.set(f.id, false);
       this.thread.rows.push({
         id: f.id,
         text: f.text,
@@ -402,13 +411,20 @@ export class Conversation {
     this.clock = Math.max(this.clock, f.clock);
     let accepted = false;
     if (f.kind === "post") {
-      const prior = this.archived.some((t) =>
-        t.rows.some((r) => r.id === f.id),
-      );
-      if (f.permit && f.permit !== this.granted) accepted = false;
-      else if (prior) accepted = false;
+      const prior = this.archived
+        .flatMap((t) => t.rows)
+        .find((r) => r.id === f.id);
+      if (f.permit && f.permit !== this.granted) {
+        this.channel?.send({ kind: "reject", id: f.id });
+        return;
+      }
+      if (f.permit) this.granted = "";
+      // If the original ACK was lost, explicit resumption may refer to a
+      // saved copy. Acknowledge its receipt without adding a second row.
+      if (prior)
+        accepted =
+          !!f.permit && !prior.own && !prior.deleted && prior.text === f.text;
       else if (this.room()) {
-        if (f.permit) this.granted = "";
         const { id, clock, text, reply } = f;
         this.thread.rows.push({
           id,
@@ -477,6 +493,12 @@ export class Conversation {
   }
   private consent(kind: string, id: string) {
     if (kind === "request") {
+      if (this.consentIds.has(id)) return;
+      if (this.consentIds.size >= 128) {
+        this.channel?.send({ kind: "decline", id });
+        return;
+      }
+      this.consentIds.add(id);
       if (this.incoming || this.granted) {
         this.channel?.send({ kind: "decline", id });
         return;
@@ -505,11 +527,17 @@ export class Conversation {
         permit: id,
         reply: undefined,
       };
+      // Move, never copy, the job in the same stored snapshot. This also
+      // frees its place before checking the bounded queue at capacity.
+      const oldJobs = thread.jobs,
+        oldRows = thread.rows;
+      thread.jobs = oldJobs.filter((j) => j !== job);
+      thread.rows = oldRows.filter((r) => r.id !== op.id);
       if (!this.queue(op, job.due)) {
+        thread.jobs = oldJobs;
+        thread.rows = oldRows;
         this.channel?.send({ kind: "withdraw", id });
-        return;
       }
-      this.cancel(thread, job);
     }
     this.notify();
   }
