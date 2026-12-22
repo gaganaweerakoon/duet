@@ -65,9 +65,15 @@ export type Row = Item & {
 export function conversation(events: readonly Item[]) {
   const all = unique(events);
   const rows = new Map<string, Row>();
+  const tokens = new Set<string>();
   for (const e of all) {
     const d = e.data;
     if (!object(d) || e.kind !== "message" || !messageText(d.text)) continue;
+    if (id(d.token)) {
+      const key = String(e.own) + ":" + d.token;
+      if (tokens.has(key)) continue;
+      tokens.add(key);
+    }
     rows.set(e.id, {
       ...e,
       text: d.text,

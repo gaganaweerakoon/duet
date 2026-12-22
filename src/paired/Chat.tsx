@@ -1,91 +1,511 @@
-import { useMemo, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
+import {
+  Send,
+  Search,
+  Plus,
+  Clock,
+  Sticker,
+  X,
+  Reply,
+  Trash2,
+  Pin,
+  Pencil,
+  Images,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { emojis, LIMIT } from "../live/messages/protocol";
 import {
   conversation,
   gesture,
-  status,
+  object,
   summary,
   type Item,
   type Pair,
+  type Row,
 } from "./chat/model";
 import { useReceipts } from "./chat/receipts";
+import { schedule, reschedule, useJobs } from "./chat/schedule";
+import { Bubble } from "./chat/Bubble";
+import { Icon, Sheet } from "./chat/ui";
+import "./chat/chat.css";
 
 export function preview(events: readonly Item[]) {
   const latest = conversation(events).list.at(-1);
   return latest ? summary(latest) : "";
 }
+type Panel =
+  | "Message actions"
+  | "Schedule"
+  | "Search"
+  | "Delete message?"
+  | "Edit message";
+function useTyping(pair: Pair, active: boolean) {
+  const timer = useRef(0),
+    last = useRef(0);
+  const [typing, set] = useState(false);
+  const send = pair.send;
+  function stop() {
+    clearTimeout(timer.current);
+    if (last.current) void send("typing", { on: false }).catch(() => {});
+    last.current = 0;
+  }
+  useEffect(() => stop, [send, active]);
+  useEffect(() => {
+    const incoming = pair.events.findLast(
+      (e) =>
+        !e.own &&
+        e.kind === "typing" &&
+        object(e.data) &&
+        typeof e.data.on === "boolean",
+    );
+    const left = incoming
+      ? Math.min(incoming.at + 4500, incoming.expires ?? Infinity) - pair.now()
+      : 0;
+    const on =
+      !!incoming &&
+      object(incoming.data) &&
+      incoming.data.on === true &&
+      left > 0 &&
+      left <= 5000 &&
+      pair.connected;
+    set(on);
+    if (!on) return;
+    const t = setTimeout(() => set(false), left);
+    return () => clearTimeout(t);
+  }, [pair.events, pair.connected, pair.now]);
+  return {
+    typing,
+    stop,
+    change: (v: string) => {
+      if (!v.trim() || gesture(v.trim()) || !pair.connected) return stop();
+      if (Date.now() - last.current > 1500) {
+        last.current = Date.now();
+        void send("typing", { on: true }).catch(() => {});
+      }
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(stop, 2200);
+    },
+  };
+}
 export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
-  const { list } = useMemo(() => conversation(pair.events), [pair.events]);
-  const root = useRef<HTMLDivElement>(null);
-  const [text, set] = useState("");
+  const { list, rows, pin } = useMemo(
+    () => conversation(pair.events),
+    [pair.events],
+  );
+  const root = useRef<HTMLDivElement>(null),
+    input = useRef<HTMLTextAreaElement>(null);
+  const near = useRef(true),
+    locked = useRef(false);
+  const [text, set] = useState(""),
+    [error, fail] = useState(""),
+    [panel, show] = useState<Panel>(),
+    [target, pick] = useState(""),
+    [reply, quote] = useState(""),
+    [edit, revise] = useState(""),
+    [query, search] = useState(""),
+    [date, when] = useState("");
   const [busy, working] = useState(false);
-  const [error, fail] = useState("");
-  useReceipts(pair, list, "read", active, root);
-  async function submit() {
-    const body = text.trim();
-    if (!body || busy) return;
+  const jobs = useJobs(pair.pairId);
+  const { typing, stop, change } = useTyping(pair, active);
+  const selected = rows.get(target);
+  const last = list.at(-1);
+  const close = () => {
+    show(undefined);
+    fail("");
+  };
+  useReceipts(pair, list, "read", active && !panel, root);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (el && active && (near.current || last?.own))
+      el.scrollTop = el.scrollHeight;
+  }, [last?.id, active]);
+  useEffect(() => {
+    if (!active) close();
+  }, [active]);
+  useEffect(() => {
+    const dismiss = () => show(undefined);
+    window.addEventListener("duet:call", dismiss);
+    return () => window.removeEventListener("duet:call", dismiss);
+  }, []);
+  function jump(key: string) {
+    close();
+    requestAnimationFrame(() => {
+      const node = root.current?.querySelector<HTMLElement>(
+        '[data-row="' + CSS.escape(key) + '"]',
+      );
+      if (node) {
+        node.scrollIntoView({ block: "center" });
+        node.classList.add("dc-found");
+        setTimeout(() => node.classList.remove("dc-found"), 1500);
+      }
+    });
+  }
+  function respond(row: Row) {
+    close();
+    quote(row.id);
+    requestAnimationFrame(() => input.current?.focus());
+  }
+  async function run(task: () => Promise<unknown>) {
+    if (locked.current) return;
+    locked.current = true;
     working(true);
     fail("");
     try {
-      if (gesture(body)) await pair.send("gesture", { kind: body.slice(1) });
-      else await pair.send("message", { text: body });
-      set("");
+      await task();
+      close();
     } catch {
-      fail("Couldn’t send. Check your connection and try again.");
+      fail(
+        "Couldn’t save this action. Check your connection and storage, then retry.",
+      );
     } finally {
+      locked.current = false;
       working(false);
     }
   }
+  function action(kind: string, extra: Record<string, unknown> = {}) {
+    if (!selected || selected.deleted) return;
+    void run(async () => {
+      await pair.send(kind, { target: selected.id, ...extra });
+    });
+  }
+  function submit() {
+    const body = text.trim();
+    if (!body || busy) return;
+    void run(async () => {
+      if (gesture(body)) await pair.send("gesture", { kind: body.slice(1) });
+      else
+        await pair.send("message", { text: body, ...(reply ? { reply } : {}) });
+      stop();
+      set("");
+      quote("");
+      near.current = true;
+    });
+  }
+  const failed = pair.events.find(
+    (e) =>
+      e.own &&
+      e.failed &&
+      ["edit", "pin", "reaction", "delete"].includes(e.kind),
+  );
+  const results = query.trim()
+    ? list.filter(
+        (r) =>
+          !r.deleted &&
+          r.text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+      )
+    : [];
+  const tools = (
+    <>
+      <Icon
+        label="Search messages"
+        icon={Search}
+        onClick={() => {
+          search("");
+          show("Search");
+        }}
+      />
+      <Icon
+        label="Schedule message"
+        icon={Clock}
+        onClick={() => show("Schedule")}
+      />
+    </>
+  );
   return (
-    <section
-      className="flex flex-col flex-1 min-h-0 min-w-0"
-      aria-label="Conversation"
-    >
-      <div role="log" ref={root} className="flex-1 overflow-y-auto p-3">
-        {list.map((r) => (
-          <article
-            key={r.id}
-            data-row={r.id}
-            className={
-              "rounded-2xl max-w-[85%] w-fit p-3 my-2 break-words " +
-              (r.own ? "bg-outgoing ml-auto" : "bg-card")
-            }
-          >
-            {r.text} {r.own && <small>{status(r)}</small>}
-            {r.failed && r.own && (
-              <Button
-                onClick={() =>
-                  void pair.retry(r.id).catch(() => fail("Retry failed"))
-                }
-              >
-                Retry
-              </Button>
-            )}
-          </article>
-        ))}
-      </div>
-      {error && <p role="alert">{error}</p>}
-      <form
-        className="flex items-center p-2 bg-card"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
+    <section className="dc-chat" aria-label="Conversation">
+      {pin && (
+        <button className="dc-quote" onClick={() => jump(pin)}>
+          Pinned · {summary(rows.get(pin)!)}
+        </button>
+      )}
+      <div
+        role="log"
+        aria-label="Messages"
+        ref={root}
+        className="dc-list"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          near.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
         }}
       >
-        <input
+        {!list.length && <p className="dc-hint">No messages yet</p>}
+        {list.map((r) => (
+          <Bubble
+            key={r.id}
+            row={r}
+            quote={rows.get(r.reply ?? "")}
+            menu={() => {
+              pick(r.id);
+              show("Message actions");
+            }}
+            reply={() => respond(r)}
+            jump={jump}
+            retry={() => void run(() => pair.retry(r.id))}
+          />
+        ))}
+      </div>
+      {failed && (
+        <button
+          className="dc-quote"
+          onClick={() => void run(() => pair.retry(failed.id))}
+        >
+          Failed {failed.kind} · Retry
+        </button>
+      )}
+      {typing && (
+        <p className="dc-hint" role="status">
+          Typing…
+        </p>
+      )}
+      {!panel && error && (
+        <button role="alert" className="dc-warning" onClick={() => fail("")}>
+          {error}
+        </button>
+      )}
+      {reply && (
+        <div className="dc-flex bg-card">
+          <div className="dc-quote flex-1">
+            Replying to {rows.get(reply)?.own ? "you" : pair.partner} ·{" "}
+            {rows.get(reply) ? summary(rows.get(reply)!) : "Earlier message"}
+          </div>
+          <Icon label="Cancel reply" icon={X} onClick={() => quote("")} />
+        </div>
+      )}
+      <form
+        className="dc-compose"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        {tools}
+        <textarea
+          className="dc-field"
+          ref={input}
+          rows={1}
           aria-label="Message"
           placeholder="Message"
-          maxLength={4000}
-          className="flex-1 min-w-0 p-2"
+          maxLength={LIMIT}
           disabled={busy}
           value={text}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => {
+            set(e.target.value);
+            change(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              submit();
+            }
+          }}
         />
-        <Button aria-label="Send" disabled={!text.trim() || busy}>
-          <Send />
-        </Button>
+        <button
+          className="dc-icon dc-send"
+          aria-label="Send"
+          disabled={!text.trim() || busy}
+        >
+          <Send size={20} />
+        </button>
       </form>
+      {panel && (
+        <Sheet title={panel} close={close}>
+          {panel === "Search" ? (
+            <>
+              <input
+                autoFocus
+                className="dc-field"
+                type="search"
+                aria-label="Search conversation"
+                placeholder="Find a message"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              {query && !results.length && <p>No matches</p>}
+              {results.map((r) => (
+                <button
+                  className="dc-quote"
+                  key={r.id}
+                  onClick={() => jump(r.id)}
+                >
+                  {summary(r)}
+                </button>
+              ))}
+            </>
+          ) : panel === "Schedule" ? (
+            <>
+              <p className="dc-hint">
+                Saved on this device. Sends when Duet is open and connected at
+                or after the selected time.
+              </p>
+              <textarea
+                aria-label="Scheduled message"
+                className="dc-field"
+                value={text}
+                maxLength={LIMIT}
+                onChange={(e) => set(e.target.value)}
+              />
+              <input
+                className="dc-field"
+                type="datetime-local"
+                aria-label="Send at"
+                value={date}
+                onChange={(e) => when(e.target.value)}
+              />
+              <Button
+                disabled={
+                  busy ||
+                  !text.trim() ||
+                  gesture(text.trim()) ||
+                  !date ||
+                  new Date(date).getTime() <= pair.now()
+                }
+                onClick={() =>
+                  void run(async () => {
+                    await schedule(
+                      pair,
+                      text.trim(),
+                      new Date(date).getTime(),
+                      reply || undefined,
+                    );
+                    set("");
+                    when("");
+                    quote("");
+                    stop();
+                  })
+                }
+              >
+                Schedule send
+              </Button>
+              {jobs.error && (
+                <p role="alert">Local scheduling storage unavailable.</p>
+              )}
+              {jobs.items.map((j) => (
+                <div className="dc-box" key={j.token}>
+                  <p>{j.text}</p>
+                  <small>
+                    {j.failed
+                      ? "Scheduling failed"
+                      : j.lease
+                        ? "Queuing…"
+                        : new Date(j.due).toLocaleString()}
+                  </small>
+                  {j.failed && (
+                    <Button
+                      onClick={() =>
+                        void run(() => reschedule(pair.pairId, j.token, true))
+                      }
+                    >
+                      Retry now
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    disabled={!!j.lease}
+                    onClick={() =>
+                      void run(() => reschedule(pair.pairId, j.token))
+                    }
+                  >
+                    Cancel scheduled message
+                  </Button>
+                </div>
+              ))}
+            </>
+          ) : !selected || selected.deleted ? (
+            <p>Message unavailable</p>
+          ) : panel === "Delete message?" ? (
+            <>
+              <p>
+                This replaces the message and its quotes for both of you. Saved
+                copies may remain.
+              </p>
+              <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={() => action("delete")}
+              >
+                Delete for both
+              </Button>
+            </>
+          ) : panel === "Edit message" ? (
+            <>
+              <textarea
+                className="dc-field"
+                aria-label="Edit text"
+                autoFocus
+                maxLength={LIMIT}
+                value={edit}
+                onChange={(e) => revise(e.target.value)}
+              />
+              <Button
+                disabled={busy || !edit.trim() || gesture(edit.trim())}
+                onClick={() => action("edit", { text: edit.trim() })}
+              >
+                Save changes
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="dc-quote">{summary(selected)}</p>
+              <div className="dc-flex justify-evenly flex-wrap">
+                {emojis.map((emoji) => (
+                  <button
+                    className="dc-icon text-xl"
+                    key={emoji}
+                    aria-label={"React " + emoji}
+                    aria-pressed={selected.mine === emoji}
+                    onClick={() =>
+                      action("reaction", {
+                        emoji: selected.mine === emoji ? "" : emoji,
+                      })
+                    }
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+              <Button onClick={() => respond(selected)}>
+                <Reply />
+                Reply
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => action("pin", { on: pin !== target })}
+              >
+                <Pin />
+                {pin === target ? "Unpin" : "Pin"}
+              </Button>
+              {selected.own && (
+                <>
+                  {selected.kind === "message" && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        revise(selected.text);
+                        show("Edit message");
+                      }}
+                    >
+                      <Pencil />
+                      Edit
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    onClick={() => show("Delete message?")}
+                  >
+                    <Trash2 />
+                    Delete
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </Sheet>
+      )}
     </section>
   );
 }
