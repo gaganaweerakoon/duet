@@ -15,44 +15,50 @@ async function launch(
     hasTouch: true,
   });
   page.setDefaultTimeout(12000);
-  if (!rtc)
-    await page.addInitScript(() => {
-      Object.defineProperty(window, "RTCPeerConnection", {
-        value: undefined,
-        configurable: true,
-      });
-    });
+  if (!rtc) await disableRtc(page);
   return page;
+}
+async function disableRtc(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "RTCPeerConnection", {
+      value: undefined,
+      configurable: true,
+    });
+  });
 }
 async function start(browser: Browser, baseURL?: string, rtc = false) {
   const a = await launch(browser, baseURL, 320, rtc),
     b = await launch(browser, baseURL, 412, rtc);
   try {
-    await a.goto("/");
-    await a.getByLabel("Your name").fill("River");
-    await tap(a, "Create invitation");
-    const code = await a.getByLabel("Invitation code").inputValue();
-    await b.goto("/#invite=" + encodeURIComponent(code));
-    await expect(
-      b.getByRole("heading", { name: "Join this invitation?" }),
-    ).toBeVisible();
-    expect(b.url().includes(code)).toBe(false);
-    await b.getByLabel("Your name").fill("Robin");
-    await tap(b, "Confirm and join");
-    for (const p of [a, b])
-      await expect(button(p, "The codes match")).toBeVisible({
-        timeout: 20000,
-      });
-    const codes = await Promise.all(
-      [a, b].map((p) => p.locator(".d-safety strong").textContent()),
-    );
-    expect(!!codes[0] && codes[0] === codes[1]).toBe(true);
-    for (const p of [a, b]) await tap(p, "The codes match");
+    await pairPages(a, b);
     return { a, b };
   } catch (e) {
     await Promise.all([a.close(), b.close()]);
     throw e;
   }
+}
+async function pairPages(a: Page, b: Page) {
+  await a.goto("/");
+  await a.getByLabel("Your name").fill("River");
+  await tap(a, "Create invitation");
+  const code = await a.getByLabel("Invitation code").inputValue();
+  await b.goto("/#invite=" + encodeURIComponent(code));
+  await expect(
+    b.getByRole("heading", { name: "Join this invitation?" }),
+  ).toBeVisible();
+  expect(b.url().includes(code)).toBe(false);
+  await b.getByLabel("Your name").fill("Robin");
+  await tap(b, "Confirm and join");
+  for (const p of [a, b])
+    await expect(button(p, "The codes match")).toBeVisible({
+      timeout: 20000,
+    });
+  const codes = await Promise.all(
+    [a, b].map((p) => p.locator(".d-safety strong").textContent()),
+  );
+  expect(!!codes[0] && codes[0] === codes[1]).toBe(true);
+  for (const p of [a, b]) await tap(p, "The codes match");
+  return code;
 }
 async function message(p: Page, value: string) {
   await p.getByRole("textbox", { name: "Message", exact: true }).fill(value);
@@ -62,4 +68,4 @@ async function message(p: Page, value: string) {
   ).toHaveValue("");
 }
 
-export { button, tap, launch, start, message };
+export { button, tap, launch, start, message, pairPages, disableRtc };

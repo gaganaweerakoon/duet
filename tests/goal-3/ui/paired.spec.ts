@@ -372,12 +372,12 @@ test("an interrupted paired download offers recovery and never creates a second 
         .find((url) => /\/Paired-[^/]+\.js$/.test(new URL(url).pathname)),
     );
     expect(!!chunk).toBe(true);
-    await a.route(chunk!, (route) => route.abort("connectionfailed"), {
-      times: 1,
-    });
+    // Block the entire outage, including both preload and import retries.
+    await a.route(chunk!, (route) => route.abort("connectionfailed"));
     await a.reload();
     await expect(a.getByRole("alert")).toContainText(/reload Duet/);
     await expect(button(a, "Create invitation")).toHaveCount(0);
+    await a.unroute(chunk!);
     await tap(a, "Reload Duet");
     await expect(button(a, "Chat with Robin")).toBeVisible();
     await tap(a, "Chat with Robin");
