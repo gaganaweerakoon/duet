@@ -455,3 +455,170 @@
     scroll-behavior: auto !important;
   }
 }
+.d-options,
+.d-options fieldset {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.d-options {
+  padding-block: 12px;
+  gap: 21px;
+}
+.d-options legend {
+  font-weight: 625;
+  letter-spacing: -0.025em;
+  margin-bottom: 10px;
+}
+.d-segments,
+.d-swatches {
+  display: flex;
+  text-align: center;
+  gap: 4px;
+}
+.d-segments {
+  background: var(--background);
+  padding: 4px;
+  border-radius: 16px;
+}
+.d-segments button,
+.d-swatches button {
+  flex: 1;
+  min-height: 46px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.d-segments [aria-pressed="true"] {
+  background: var(--card);
+  color: var(--primary);
+  box-shadow: 0 1px 4px #0001;
+  font-weight: 600;
+}
+.d-swatches button {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-top: 6px;
+}
+.d-swatches span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  aspect-ratio: 1;
+  color: white;
+  border-radius: 100%;
+}
+.d-swatches [aria-pressed="true"] span {
+  outline: 2px solid var(--foreground);
+  outline-offset: 3px;
+}
+.d-walls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 10px;
+}
+.d-walls button {
+  display: grid;
+  gap: 6px;
+  font-size: 0.88rem;
+  border-radius: 15px;
+  align-content: start;
+}
+.d-walls button span {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  height: 86px;
+  border-radius: 14px;
+}
+.d-walls button[aria-pressed="true"] span {
+  outline: 2px solid var(--primary);
+}
+.d-walls svg {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: 100%;
+  padding: 3px;
+}
+.d-profile {
+  padding-bottom: var(--pad);
+}
+.d-profile .d-avatar {
+  width: 88px;
+  justify-self: center;
+  font-size: 2rem;
+  margin-bottom: 5px;
+}
+.d-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.d-moods,
+.d-meta,
+.d-quiet {
+  display: flex;
+  align-items: center;
+}
+.d-moods {
+  padding-block: 15px;
+  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+.d-meta {
+  gap: 6px;
+  align-items: flex-end;
+  flex-direction: column;
+}
+.d-count {
+  border-radius: 24px;
+  padding: 3px 7px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.d-body time {
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+.d-thread {
+  border-bottom: 1px solid var(--border);
+}
+.d-quiet {
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+  margin-block: clamp(30px, 12vh, 120px);
+  color: var(--muted-foreground);
+  font-size: 0.92rem;
+}
+.d-quiet svg {
+  width: 48px;
+  height: 48px;
+  color: var(--primary);
+  background: var(--outgoing);
+  border-radius: 100%;
+  padding: 12px;
+  margin-bottom: 6px;
+}
+.d-quiet p {
+  font-size: 1rem;
+  font-weight: 580;
+  color: var(--foreground);
+}
+.d-body:not([data-screen="Chats"], [data-screen="Calls"])
+  .d-row
+  :is(.d-snippet, strong) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.d-body:not([data-screen="Chats"], [data-screen="Calls"]) .d-row .d-grow {
+  overflow: hidden;
+}

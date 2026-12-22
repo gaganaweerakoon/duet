@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  ArrowLeft,
-  ChevronRight,
-  Heart,
-  MessageCircle,
-  Phone,
-  Settings,
-  Unlink,
-} from "lucide-react";
+import { ArrowLeft, Heart, MessageCircle, Phone, Settings } from "lucide-react";
 import { Toaster } from "sonner";
 import { Button } from "../components/ui/button";
 import {
@@ -17,6 +9,10 @@ import {
   SheetTitle,
 } from "../components/ui/sheet";
 import { useViewport } from "../ui/navigation";
+import { useAppearance, clearWallpaper, wallpaper } from "./ui/Appearance";
+import { SettingsPage } from "./ui/Settings";
+import { Avatar, person } from "./ui/Profile";
+import { Thread } from "./ui/Home";
 import { Brand, Verify, Welcome } from "./ui/Welcome";
 import { takeInvite, explain } from "./ui/invitations";
 import { useRoutes } from "./ui/navigation";
@@ -47,24 +43,37 @@ export function Shell({ features, pair }: Props) {
   const [invitation, setInvite] = useState(takeInvite);
   const clear = useCallback(() => setInvite(undefined), []);
   const paired = pair?.status === "paired";
+  const style = useAppearance(paired && !pair.unpairPending ? pair.pairId : "");
   useEffect(() => {
     function read() {
       const value = takeInvite();
       if (value !== undefined && !paired) setInvite(value);
     }
     window.addEventListener("hashchange", read);
-    if (pair?.status === "new") remember();
+    if (pair?.status === "new" || pair?.unpairPending) {
+      remember();
+      clearWallpaper();
+    }
     if (paired || pair?.status === "waiting") clear();
     return () => window.removeEventListener("hashchange", read);
-  }, [paired, pair?.status, clear]);
+  }, [paired, pair?.status, pair?.unpairPending, clear]);
   return (
     <div className="app d-app">
       {paired && !pair.unpairPending ? (
-        <Paired key={pair.pairId} pair={pair} features={features} />
+        <Paired
+          style={style}
+          key={pair.pairId}
+          pair={pair}
+          features={features}
+        />
       ) : (
         <Welcome pair={pair} invitation={invitation} clear={clear} />
       )}
-      <Toaster position="top-center" duration={2600} />
+      <Toaster
+        theme={style.prefs.mode === "Light" ? "light" : "dark"}
+        position="top-center"
+        duration={2600}
+      />
     </div>
   );
 }
@@ -75,7 +84,15 @@ const tabs = [
   ["Us", Heart],
   ["Settings", Settings],
 ] as const;
-function Paired({ pair, features }: { pair: Session; features: Features }) {
+function Paired({
+  pair,
+  features,
+  style,
+}: {
+  pair: Session;
+  features: Features;
+  style: ReturnType<typeof useAppearance>;
+}) {
   const [accepted, accept] = useState(() => verified(pair));
   const { Chat, Calls, preview, Music, Mood, Together, Gestures } = features;
   const { route, screen, go, back } = useRoutes();
@@ -83,14 +100,16 @@ function Paired({ pair, features }: { pair: Session; features: Features }) {
   const [working, setWorking] = useState(false);
   const chat = screen === "Chat";
   const contact = chat || screen === "Calls";
-  const partner = pair.partner || "Your partner";
+  const partner = person(pair, false),
+    me = person(pair, true);
+  const tab = tabs.some(([title]) => title === screen);
   const presence = !pair.connected
     ? "Connection lost"
     : pair.online
       ? "Online"
       : "Offline";
   const active = route === "Chat";
-  const summary = preview?.(pair.events);
+
   async function unpair() {
     if (working || pair.busy) return;
     warn("");
@@ -160,11 +179,6 @@ function Paired({ pair, features }: { pair: Session; features: Features }) {
         {confirm}
       </>
     );
-  const avatar = (
-    <span className="d-avatar" aria-hidden="true">
-      {Array.from(partner)[0]?.toLocaleUpperCase()}
-    </span>
-  );
   const mood = Mood && <Mood pair={pair} own={false} />;
   return (
     <>
@@ -177,12 +191,12 @@ function Paired({ pair, features }: { pair: Session; features: Features }) {
         {chat ? (
           <>
             <span className="d-face">
-              {avatar}
+              <Avatar user={partner} />
               {mood}
             </span>
             <div className="d-grow">
               <h1 tabIndex={-1} dir="auto">
-                {partner}
+                {partner.name}
               </h1>
               <p className="d-caption" role="status">
                 {presence}
@@ -213,7 +227,7 @@ function Paired({ pair, features }: { pair: Session; features: Features }) {
           }
         />
       )}
-      <main className="d-chat" hidden={!chat}>
+      <main className="d-chat" hidden={!chat} style={wallpaper(style)}>
         {Chat ? (
           <Chat pair={pair} active={active} />
         ) : (
@@ -221,34 +235,38 @@ function Paired({ pair, features }: { pair: Session; features: Features }) {
         )}
       </main>
       {!chat && (
-        <main className="d-body" key={screen}>
+        <main className="d-body" key={screen} data-screen={screen}>
           {(screen === "Chats" || screen === "Calls") && (
-            <>
-              {screen === "Chats" && <h2>Chats</h2>}
-              <button className="d-row" onClick={() => go("Chat")}>
-                <span className="d-face">
-                  {avatar}
-                  {mood}
-                </span>
-                <span className="d-grow">
-                  <strong dir="auto">{partner}</strong>
-                  <span className="d-snippet">
-                    {screen === "Calls"
-                      ? presence
-                      : typeof summary === "string" && summary
-                        ? summary
-                        : "Start your conversation"}
-                  </span>
-                </span>
-                <ChevronRight size={18} />
-              </button>
-            </>
+            <Thread
+              pair={pair}
+              mood={mood}
+              open={() => go("Chat")}
+              partner={partner}
+              preview={preview}
+              calls={screen === "Calls"}
+              presence={presence}
+            />
           )}
-          {screen === "Settings" && (
-            <button className="d-row d-danger" onClick={() => go("Unpair")}>
-              <Unlink />
-              End pairing
-            </button>
+          <SettingsPage
+            screen={screen}
+            go={go}
+            back={back}
+            me={me}
+            partner={partner}
+            pair={pair}
+            style={style}
+          />
+          {screen === "Us" && Mood && (
+            <div className="d-moods">
+              <span className="d-face">
+                <Avatar user={me} />
+                <Mood pair={pair} own />
+              </span>
+              <span className="d-face">
+                <Avatar user={partner} />
+                {mood}
+              </span>
+            </div>
           )}
           {screen === "Us" &&
             (Together ? (
@@ -258,7 +276,7 @@ function Paired({ pair, features }: { pair: Session; features: Features }) {
             ))}
         </main>
       )}
-      {!chat && (
+      {tab && (
         <nav className="d-tabs" aria-label="Main">
           {tabs.map(([title, Icon]) => (
             <button
