@@ -1,0 +1,201 @@
+.experiences :is(button, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.experiences [data-slot="button"]:not(.tap) {
+  min-height: 48px;
+}
+.us-home {
+  padding: clamp(12px, 2.5dvh, 22px) 16px 0;
+}
+.us-mood {
+  padding: 18px 18px 4px;
+}
+.us-gestures {
+  padding-block: clamp(18px, 3.8dvh, 36px);
+}
+.us-gestures span {
+  width: clamp(50px, 8.2dvh, 66px);
+  aspect-ratio: 1;
+}
+.us-row {
+  min-height: clamp(63px, 10dvh, 88px);
+}
+@media (max-height: 690px) {
+  .us-home {
+    padding-inline: 12px;
+  }
+  .us-mood {
+    padding: 12px 15px 0;
+  }
+  .us-gestures {
+    padding-block: 15px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .us-gift[data-motion="pulse"] {
+    animation: us-pulse 0.72s ease-in-out;
+  }
+  .us-gift[data-motion="squeeze"] {
+    animation: us-squeeze 0.68s ease-in-out;
+  }
+  .us-gift[data-motion="float"] {
+    animation: us-float 0.65s ease-out;
+  }
+}
+@keyframes us-pulse {
+  20%,
+  65% {
+    transform: scale(1.18);
+  }
+  45% {
+    transform: scale(0.95);
+  }
+}
+@keyframes us-squeeze {
+  35% {
+    transform: scale(0.8, 1.1) rotate(-7deg);
+  }
+  72% {
+    transform: scale(1.1, 0.94) rotate(5deg);
+  }
+}
+@keyframes us-float {
+  45% {
+    transform: translateY(-14px) rotate(12deg) scale(1.1);
+  }
+}
+
+.experiences textarea.us-note-field {
+  min-height: 82px;
+  max-height: clamp(96px, 30dvh, 230px);
+  overflow-y: auto;
+}
+.us-empty {
+  color: var(--muted-foreground);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 40px 12px;
+}
+
+.us-drawing {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 470px);
+  margin: auto;
+  padding: 12px 16px 0;
+}
+.us-paper {
+  width: min(
+    100%,
+    max(210px, calc((var(--app-height) - 300px - var(--pad)) * 0.9))
+  );
+  height: auto;
+  aspect-ratio: 9/10;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--border);
+  background: white;
+  cursor: crosshair;
+}
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 580px) {
+  .us-drawing {
+    width: min(100%, 800px);
+    grid-template-columns: minmax(0, 1fr) minmax(288px, 1fr);
+    gap: 20px;
+  }
+  .us-paper {
+    width: min(
+      100%,
+      max(160px, calc((var(--app-height) - 90px - var(--pad)) * 0.9))
+    );
+  }
+}
+
+.us-listen {
+  width: min(100%, 410px);
+  margin: auto;
+  padding: clamp(12px, 2.5dvh, 24px) clamp(16px, 7vw, 32px) 4px;
+  display: grid;
+  justify-items: center;
+  gap: clamp(12px, 2.5dvh, 22px);
+}
+.us-cover {
+  width: min(100%, max(148px, calc(var(--app-height) - 490px - var(--pad))));
+  object-fit: cover;
+  aspect-ratio: 1;
+  border-radius: 20px;
+}
+.us-controls,
+.us-tracks {
+  width: 100%;
+  min-width: 0;
+}
+.us-transport {
+  margin-block: clamp(12px, 2.3dvh, 22px);
+}
+.experiences .us-play {
+  height: 64px;
+  width: 64px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.us-play :is(.lucide-play, .lucide-pause) {
+  fill: currentColor;
+}
+.us-seek {
+  display: block;
+  touch-action: pan-y;
+}
+@media (max-height: 690px), (max-width: 345px) {
+  .us-listen {
+    padding: 12px 14px 0;
+    gap: 12px;
+  }
+  .us-cover {
+    width: min(100%, max(136px, calc(var(--app-height) - 420px - var(--pad))));
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 580px) {
+  .us-listen {
+    width: min(100%, 820px);
+    grid-template-columns: minmax(0, 1fr) minmax(282px, 1fr);
+    grid-template-rows: auto auto;
+    gap: 8px 20px;
+    align-items: center;
+  }
+  .us-cover {
+    width: min(100%, max(120px, calc(var(--app-height) - 152px - var(--pad))));
+  }
+  .us-controls {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+}
+
+.experiences [data-variant="default"]:focus-visible,
+.experiences .us-play:focus-visible,
+.experiences button[aria-pressed="true"]:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
+}
+
+@media (forced-colors: none) {
+  .us-seek {
+    appearance: none;
+    background-image:
+      linear-gradient(var(--primary), var(--primary)),
+      linear-gradient(var(--border), var(--border));
+    background-repeat: no-repeat;
+    background-position: left center;
+  }
+  .us-seek::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--primary);
+  }
+}
