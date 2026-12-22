@@ -28,7 +28,43 @@ try {
     ).split("--> statement-breakpoint")) {
       if (part.trim()) await db.prepare(part.trim()).run();
     }
+    // Apply the additive chain to a populated database as an owner would.
+    if (sql === "0000_pair.sql")
+      await db.prepare("INSERT INTO duet_quota VALUES('prior',1,2,3)").run();
+    if (sql === "0001_relay.sql") {
+      await db
+        .prepare(
+          "INSERT INTO d3_pair(id,creator,ticket,first_name,deadline) VALUES('prior','a','b','c',1)",
+        )
+        .run();
+      await db
+        .prepare(
+          "INSERT INTO d3_event VALUES('prior',1,'event',0,1,0,2,'stored')",
+        )
+        .run();
+    }
   }
+  assert.equal(
+    (
+      await db
+        .prepare("SELECT creates FROM duet_quota WHERE bucket='prior'")
+        .first()
+    ).creates,
+    3,
+  );
+  const counts = () =>
+    db
+      .prepare(
+        "SELECT seq,event_count,event_bytes FROM d3_pair WHERE id='prior'",
+      )
+      .first();
+  assert.deepEqual(await counts(), { seq: 1, event_count: 1, event_bytes: 6 });
+  await db.prepare("DELETE FROM d3_event WHERE pair_id='prior'").run();
+  assert.deepEqual(await counts(), { seq: 1, event_count: 0, event_bytes: 0 });
+  await db.prepare("DELETE FROM d3_pair WHERE id='prior'").run();
+  console.log(
+    "PASS D1 upgrade preserves Stage 2 data, backfills budgets and maintains monotonic sequence numbers after cleanup.",
+  );
   const origin = "https://duet.invalid";
   const request = (path, opts) => mf.dispatchFetch(origin + path, opts);
   const res = await request("/");
