@@ -7,7 +7,15 @@ import {
   seal,
   unpack,
 } from "./crypto";
-import { change, load, modify, type Local, type Saved } from "./device";
+import {
+  cache,
+  cached,
+  change,
+  load,
+  modify,
+  type Local,
+  type Saved,
+} from "./device";
 import { upload, download } from "./files";
 import type { Item, Pair } from "./types";
 
@@ -97,7 +105,7 @@ export class Controller {
       pairId: s.pairId,
       name: this.name,
       partner: this.other,
-      invite: s.phase === "waiting" ? s.invite : "",
+      invite: s.phase === "waiting" && !s.side ? s.invite : "",
       inviteExpires: s.deadline,
       verification: s.verification,
     });
@@ -106,7 +114,8 @@ export class Controller {
     clearTimeout(this.expiry);
     let soon = Infinity;
     for (const [id, item] of this.items) {
-      if (item.expires && item.expires <= this.now()) this.items.delete(id);
+      if ((item.expires ?? item.at + 90 * 86400000) <= this.now() && item.seq)
+        this.items.delete(id);
       else if (item.expires) soon = Math.min(item.expires, soon);
     }
     if (soon < Infinity)
@@ -134,12 +143,19 @@ export class Controller {
     this.name = this.other = "";
     this.inboxError = false;
     this.session = undefined;
+    this.api = async () => {
+      throw Error("Pair first.");
+    };
   }
   private attach(s: Saved) {
     this.session = s;
-    this.api = requester(s, this.life.signal, (offset) => {
-      this.offset = offset;
-    });
+    this.api = requester(
+      { pairId: s.pairId, pass: s.pass },
+      this.life.signal,
+      (offset) => {
+        this.offset = offset;
+      },
+    );
   }
   start = () => {
     this.active = true;
@@ -202,6 +218,16 @@ export class Controller {
       this.name = name;
       this.other = other;
       for (const job of jobs) this.items.set(job.id, job);
+      const rows = await cached(s, this.now());
+      for (let i = 0; i < rows.length; i += 80) {
+        const events = await Promise.all(
+          rows.slice(i, i + 80).map((row) => this.incoming(s, row)),
+        );
+        if (current !== this.version) return;
+        for (const e of events) if (e) this.items.set(e.id, e);
+      }
+      if (current !== this.version) return;
+      this.after = s.cursor ?? 0;
       this.present(s);
       this.updateList();
       this.wake();
@@ -387,9 +413,9 @@ export class Controller {
       void this.restore();
       return;
     }
-    for (const job of local.jobs.slice(0, 20)) {
+    for (const job of local.jobs.filter((j) => !j.failed).slice(0, 20)) {
       signal.throwIfAborted();
-      if (job.failed) continue;
+
       const existing = this.items.get(job.id);
       try {
         const ack = existing?.seq
@@ -484,11 +510,15 @@ export class Controller {
       }
       if (sync.rows.length) {
         const local = s;
+        const packets = sync.rows.map(({ body, ...row }) => ({
+          ...row,
+          box: body,
+        }));
         const events = await Promise.all(
-          sync.rows.map(({ body, ...row }) =>
-            this.incoming(local, { ...row, box: body }),
-          ),
+          packets.map((row) => this.incoming(local, row)),
         );
+        signal.throwIfAborted();
+        await cache(local, packets);
         signal.throwIfAborted();
         for (const e of events) if (e) this.items.set(e.id, e);
         this.after = sync.rows.at(-1)!.seq;

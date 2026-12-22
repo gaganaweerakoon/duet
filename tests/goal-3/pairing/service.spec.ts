@@ -100,3 +100,80 @@ test("expiration, cancellation, single use and creation limit", async () => {
     db.sql.close();
   }
 });
+
+test("bounded incremental sync, live expiry and monotonic ordering after cleanup", async () => {
+  const { a, b, db, create, join, post, tick } = service();
+  try {
+    await create();
+    await join();
+    const add = (i: number) =>
+      post("send", i % 2 ? a : b, {
+        event: randomUUID(),
+        ttl: i === 0 ? 7 : 0,
+        box: envelope(),
+      });
+    const batch = await Promise.all(
+      Array.from({ length: 28 }, (_, i) => add(i)),
+    );
+    expect(new Set(batch.map((e) => e.seq)).size).toBe(28);
+    const page1 = await post("sync", a, { after: 0 });
+    expect(page1.more).toBe(true);
+    expect(page1.rows).toHaveLength(20);
+    const page2 = await post("sync", b, { after: page1.rows.at(-1).seq });
+    expect(page2.rows).toHaveLength(8);
+    expect(page2.more).toBe(false);
+    tick(7001);
+    expect(
+      (await post("sync", b, { after: 0 })).rows.every((r: any) => !r.ttl),
+    ).toBe(true);
+    tick(91 * 86400000);
+    expect((await post("sync", b, { after: 0 })).rows).toHaveLength(0);
+    expect((await add(29)).seq).toBe(29);
+  } finally {
+    db.sql.close();
+  }
+});
+test("file refusal, incomplete uploads, quota, read access and deletion", async () => {
+  const { a, b, c, db, create, join, post, tick } = service();
+  try {
+    await create();
+    await join();
+    const file = randomUUID(),
+      mime = "image/webp",
+      bytes = 32,
+      box = randomBytes(bytes + 28).toString("base64");
+    const data = { file, bytes, mime };
+    expect((await post("begin", a, { ...data, mime: "text/html" })).code).toBe(
+      415,
+    );
+    expect((await post("begin", a, { ...data, bytes: 16777217 })).code).toBe(
+      413,
+    );
+    expect((await post("begin", a, data)).parts).toBe(1);
+    expect((await post("finish", a, { file })).code).toBe(409);
+    expect((await post("meta", b, { file })).code).toBe(404);
+    expect((await post("put", b, { file, part: 0, box })).code).toBe(403);
+    expect(
+      (await post("put", a, { file, part: 0, box: envelope() })).code,
+    ).toBe(413);
+    for (let i = 0; i < 2; i++)
+      expect((await post("put", a, { file, part: 0, box })).code).toBe(200);
+    expect((await post("finish", a, { file })).complete).toBe(true);
+    expect((await post("get", c, { file, part: 0 })).code).toBe(401);
+    expect((await post("get", b, { file, part: 0 })).box === box).toBe(true);
+    expect((await post("remove", b, { file })).code).toBe(403);
+    await post("remove", a, { file });
+    expect((await post("get", a, { file, part: 0 })).code).toBe(404);
+    for (let i = 0; i < 4; i++)
+      expect(
+        (await post("begin", a, { file: randomUUID(), mime, bytes: 16777216 }))
+          .code,
+      ).toBe(200);
+    expect((await post("begin", a, data)).code).toBe(507);
+    tick(31 * 60 * 1000);
+    await post("sync", a, { after: 0 });
+    expect((await post("begin", a, data)).code).toBe(200);
+  } finally {
+    db.sql.close();
+  }
+});
