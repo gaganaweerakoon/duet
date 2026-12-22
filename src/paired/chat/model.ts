@@ -1,3 +1,4 @@
+import { fileData, type FileData } from "./files";
 import { emojis, validText } from "../../live/messages/protocol";
 
 // The pairing module owns identity, server ordering, retries and file access.
@@ -54,6 +55,8 @@ export function unique(events: readonly Item[]) {
 }
 export type Row = Item & {
   text: string;
+  file?: FileData;
+  decision?: "accepted" | "declined";
   reply?: string;
   edited?: boolean;
   deleted?: boolean;
@@ -68,7 +71,20 @@ export function conversation(events: readonly Item[]) {
   const tokens = new Set<string>();
   for (const e of all) {
     const d = e.data;
-    if (!object(d) || e.kind !== "message" || !messageText(d.text)) continue;
+    if (!object(d)) continue;
+    const file = fileData(e.kind, d);
+    const text = file
+      ? file.kind === "sticker"
+        ? "Sticker"
+        : file.circle
+          ? "Video message"
+          : file.kind === "voice"
+            ? "Voice message"
+            : file.name
+      : e.kind === "message" && messageText(d.text)
+        ? d.text
+        : undefined;
+    if (!text) continue;
     if (id(d.token)) {
       const key = String(e.own) + ":" + d.token;
       if (tokens.has(key)) continue;
@@ -76,7 +92,8 @@ export function conversation(events: readonly Item[]) {
     }
     rows.set(e.id, {
       ...e,
-      text: d.text,
+      text,
+      file,
       reply: id(d.reply) ? d.reply : undefined,
     });
   }
@@ -100,6 +117,13 @@ export function conversation(events: readonly Item[]) {
     }
     const row = id(d.target) ? rows.get(d.target) : undefined;
     if (!row || row.deleted) continue;
+    if (
+      e.kind === "fileDecision" &&
+      row.file &&
+      row.own !== e.own &&
+      (d.state === "accepted" || d.state === "declined")
+    )
+      row.decision = d.state;
     if (e.kind === "delete" && row.own === e.own) {
       row.deleted = true;
       row.text = "Message deleted";

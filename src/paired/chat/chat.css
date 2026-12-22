@@ -224,3 +224,46 @@
     transition: none;
   }
 }
+.dc-media {
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dc-media:has(audio) {
+  width: min(62vw, 280px);
+}
+.dc-media audio,
+.dc-sheet audio {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.dc-photo,
+.dc-circle,
+.dc-sticker {
+  max-width: 100%;
+  object-fit: contain;
+  max-height: min(36dvh, 310px);
+  margin: auto;
+  border-radius: 12px;
+}
+.dc-sticker {
+  width: 130px;
+  height: 130px;
+}
+.dc-circle {
+  width: 198px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.dc-download {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 550;
+}

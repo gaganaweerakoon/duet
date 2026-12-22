@@ -1,3 +1,5 @@
+import { Attach } from "./chat/Attach";
+import { FileCard } from "./chat/FileCard";
 import { useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
 import {
   Send,
@@ -34,6 +36,9 @@ export function preview(events: readonly Item[]) {
   return latest ? summary(latest) : "";
 }
 type Panel =
+  | "Chat tools"
+  | "Attach"
+  | "Shared gallery"
   | "Message actions"
   | "Schedule"
   | "Search"
@@ -104,6 +109,7 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
     [edit, revise] = useState(""),
     [query, search] = useState(""),
     [date, when] = useState("");
+  const [inCall, calling] = useState(false);
   const [busy, working] = useState(false);
   const jobs = useJobs(pair.pairId);
   const { typing, stop, change } = useTyping(pair, active);
@@ -123,7 +129,11 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
     if (!active) close();
   }, [active]);
   useEffect(() => {
-    const dismiss = () => show(undefined);
+    const dismiss = (event: Event) => {
+      const on = (event as CustomEvent).detail?.active === true;
+      calling(on);
+      if (on) show(undefined);
+    };
     window.addEventListener("duet:call", dismiss);
     return () => window.removeEventListener("duet:call", dismiss);
   }, []);
@@ -194,21 +204,36 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
           r.text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
       )
     : [];
+  const sent = () => {
+    near.current = true;
+    quote("");
+    close();
+  };
+  const gallery = list.filter((r) => !!r.file && !r.deleted);
   const tools = (
     <>
-      <Icon
-        label="Search messages"
-        icon={Search}
+      <Button onClick={() => show("Attach")}>
+        <Plus />
+        Attach
+      </Button>
+      <Button variant="secondary" onClick={() => show("Shared gallery")}>
+        <Images />
+        Shared gallery
+      </Button>
+      <Button
+        variant="secondary"
         onClick={() => {
           search("");
           show("Search");
         }}
-      />
-      <Icon
-        label="Schedule message"
-        icon={Clock}
-        onClick={() => show("Schedule")}
-      />
+      >
+        <Search />
+        Search messages
+      </Button>
+      <Button variant="secondary" onClick={() => show("Schedule")}>
+        <Clock />
+        Schedule message {jobs.items.length || ""}
+      </Button>
     </>
   );
   return (
@@ -241,7 +266,11 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
             reply={() => respond(r)}
             jump={jump}
             retry={() => void run(() => pair.retry(r.id))}
-          />
+          >
+            {r.file && !r.deleted ? (
+              <FileCard pair={pair} row={r} active={active} />
+            ) : undefined}
+          </Bubble>
         ))}
       </div>
       {failed && (
@@ -278,7 +307,11 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
           submit();
         }}
       >
-        {tools}
+        <Icon
+          label="Chat tools"
+          icon={Plus}
+          onClick={() => show("Chat tools")}
+        />
         <textarea
           className="dc-field"
           ref={input}
@@ -313,7 +346,32 @@ export function Chat({ pair, active }: { pair: Pair; active: boolean }) {
       </form>
       {panel && (
         <Sheet title={panel} close={close}>
-          {panel === "Search" ? (
+          {panel === "Chat tools" ? (
+            tools
+          ) : panel === "Attach" ? (
+            <Attach
+              pair={pair}
+              inCall={inCall}
+              reply={reply}
+              done={sent}
+              gallery={() => show("Shared gallery")}
+            />
+          ) : panel === "Shared gallery" ? (
+            <>
+              {!gallery.length && <p>No shared media yet</p>}
+              {gallery
+                .slice()
+                .reverse()
+                .map((row) => (
+                  <section className="dc-box" key={row.id}>
+                    <FileCard pair={pair} row={row} active={active} />
+                    <Button variant="outline" onClick={() => jump(row.id)}>
+                      Show in conversation
+                    </Button>
+                  </section>
+                ))}
+            </>
+          ) : panel === "Search" ? (
             <>
               <input
                 autoFocus
