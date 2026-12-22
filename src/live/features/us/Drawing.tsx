@@ -2,8 +2,17 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Check, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "../../../common";
-import { inks, pointLimit, type Ink } from "./state";
-import type { Session } from "./session";
+import { inks, pointLimit, type Ink } from "./ink";
+import type { Action, Shared, Side } from "./state";
+type CanvasSession = {
+  side: Side;
+  remote: Side;
+  busy: boolean;
+  preview?: Ink | null;
+  data: Pick<Shared, "board" | "lines">;
+  sketch?(board: string, ink: Ink | null): void;
+  act(action: Extract<Action, { kind: "stroke" | "clear" | "undo" }>): boolean;
+};
 
 type Pen = PointerEvent<SVGSVGElement>;
 type Draft = { ink: Ink; pointer: number; board: string; last: number };
@@ -38,7 +47,7 @@ function Mark({ ink, author }: { ink: Ink; author: string }) {
   );
 }
 
-export function Drawing({ session: s }: { session: Session }) {
+export function Drawing({ session: s }: { session: CanvasSession }) {
   const { lines, board } = s.data;
   const own = lines.findLast((l) => l.side === s.side);
   const svg = useRef<SVGSVGElement>(null);
@@ -47,6 +56,7 @@ export function Drawing({ session: s }: { session: Session }) {
   const [width, weight] = useState(5);
   const [confirm, setConfirm] = useState(false);
   const [local, preview] = useState<Ink>();
+  const stream = s.sketch ? s : undefined;
   useEffect(() => {
     const surface = svg.current!;
     const suppress = (e: TouchEvent) => {
@@ -55,10 +65,10 @@ export function Drawing({ session: s }: { session: Session }) {
     surface.addEventListener("touchstart", suppress, { passive: false });
     return () => {
       surface.removeEventListener("touchstart", suppress);
-      if (draft.current) s.sketch(draft.current.board, null);
+      if (draft.current) stream?.sketch?.(draft.current.board, null);
       draft.current = null;
     };
-  }, [s, board]);
+  }, [stream, board]);
   function move(e: Pen) {
     const active = draft.current;
     if (!active || active.pointer !== e.pointerId) return;
@@ -74,7 +84,7 @@ export function Drawing({ session: s }: { session: Session }) {
     preview({ ...active.ink });
     if (performance.now() - active.last >= 80) {
       active.last = performance.now();
-      s.sketch(active.board, active.ink);
+      s.sketch?.(active.board, active.ink);
     }
   }
   function start(e: Pen) {
@@ -100,7 +110,7 @@ export function Drawing({ session: s }: { session: Session }) {
       active.board !== s.data.board ||
       !s.act({ kind: "stroke", board: active.board, ink: active.ink })
     )
-      s.sketch(active.board, null);
+      s.sketch?.(active.board, null);
   }
   return (
     <>
