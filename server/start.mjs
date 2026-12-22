@@ -12,6 +12,11 @@ import { types } from "./types.mjs";
 // path against the filesystem, or serve source files via a SPA fallback.
 async function assets(root, files = new Map(), prefix = "/") {
   for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (
+      entry.name.startsWith(".") ||
+      ["server", "drizzle"].includes(entry.name)
+    )
+      continue;
     const file = join(root, entry.name);
     const url = prefix + encodeURIComponent(entry.name);
     if (entry.isDirectory()) await assets(file, files, url + "/");

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "start": "npm run build && node server/start.mjs",
+    "build:worker": "npm run build && node server/build-site.mjs dist --portable",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "playwright test"
