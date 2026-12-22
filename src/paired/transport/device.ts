@@ -25,6 +25,7 @@ export const load = () => get<Saved>("current", store);
 export async function change(
   expected: Device | undefined,
   fn: (old: Saved | undefined) => Saved | undefined,
+  receipt?: Packet,
 ) {
   return store("readwrite", async (db) => {
     const old: Saved | undefined = await promisifyRequest(db.get("current"));
@@ -34,6 +35,7 @@ export async function change(
     try {
       if (!old || !next || next.phase === "revoking") db.clear();
       if (next) db.put(next, "current");
+      if (receipt && next?.phase === "paired") db.put(receipt, receipt.seq);
       await promisifyRequest(db.transaction);
       return next;
     } catch (e) {
@@ -51,6 +53,31 @@ export async function modify(expected: Local, fn: (current: Local) => void) {
     fn(old);
     return old;
   })) as Local;
+}
+
+// Remove the outbox copy only when we can save the acknowledged ciphertext.
+// This is not a sync page. An unseen peer update may precede this sequence.
+export async function acknowledge(
+  s: Local,
+  job: Job,
+  ack: Pick<Packet, "seq" | "at">,
+) {
+  await change(
+    s,
+    (old) => {
+      if (old?.phase !== "paired") throw Error("This pairing is ending.");
+      old.jobs = old.jobs.filter((j) => j.id !== job.id);
+      return old;
+    },
+    {
+      id: job.id,
+      box: job.box,
+      side: s.side,
+      ttl: 0,
+      seq: ack.seq,
+      at: ack.at,
+    },
+  );
 }
 
 // Advance the cursor in the same transaction as the ciphertext. A restart
@@ -76,14 +103,14 @@ export function cache(s: Local, packets: Packet[]) {
   });
 }
 export async function cached(s: Local, now: number) {
-  if (!s.cursor) return [];
+  // Include acknowledged rows beyond the contiguous sync cursor.
   return store("readwrite", async (db) => {
     const current: Saved | undefined = await promisifyRequest(
       db.get("current"),
     );
     if (current?.phase !== "paired" || current.pass !== s.pass) return [];
     const rows: Packet[] = await promisifyRequest(
-      db.getAll(IDBKeyRange.bound(1, s.cursor!)),
+      db.getAll(IDBKeyRange.bound(1, Number.MAX_SAFE_INTEGER)),
     );
     return rows.filter((row) => {
       if (row.at + 90 * 86400000 > now) return true;
